@@ -22,6 +22,7 @@
 </section>
 
 {% if d.estado == 'activa' %}
+{% if g.user.rol == 'admin' %}
 <section class="card form">
   <h2>Registrar abono</h2>
   <form method="post" action="{{ url_for('deudas.abonar', deuda_id=d.id) }}">
@@ -37,6 +38,7 @@
     <div class="actions"><button class="btn primary">Registrar abono</button></div>
   </form>
 </section>
+{% endif %}
 {% endif %}
 
 <section class="card">

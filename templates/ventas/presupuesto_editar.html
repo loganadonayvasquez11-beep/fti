@@ -41,7 +41,15 @@
   <section class="card form">
     <h2>Productos</h2>
     <div class="cols">
-      <label for="agregar-producto">Agregar producto</label>
+      <label for="buscar-codigo">Buscar por código</label>
+      <div class="actions">
+        <input id="buscar-codigo" list="productos-codigos" placeholder="Escribe el código exacto" autocomplete="off">
+        <datalist id="productos-codigos">
+          {% for prod in productos %}<option value="{{ prod.codigo }}">{{ prod.nombre }}</option>{% endfor %}
+        </datalist>
+        <button type="button" class="btn" id="agregar-codigo">Agregar por código</button>
+      </div>
+      <label for="agregar-producto">O elegir de la lista</label>
       <div class="actions">
         <select id="agregar-producto">
           <option value="">— Elegir producto —</option>
@@ -186,6 +194,29 @@
     conectarFila(fila);
     selector.value = '';
     recalcular();
+  });
+  document.getElementById('agregar-codigo').addEventListener('click', () => {
+    const codigo = document.getElementById('buscar-codigo').value.trim().toLowerCase();
+    if (!codigo) return;
+    const opcion = [...selector.options].find(item =>
+      item.value && item.dataset.codigo.trim().toLowerCase() === codigo
+    );
+    if (!opcion) {
+      window.alert('No existe un producto disponible con ese código.');
+      return;
+    }
+    if (existente(opcion.value)) {
+      window.alert('Ese producto ya está incluido en el presupuesto.');
+      return;
+    }
+    selector.value = opcion.value;
+    document.getElementById('agregar-linea').click();
+  });
+  document.getElementById('buscar-codigo').addEventListener('keydown', event => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      document.getElementById('agregar-codigo').click();
+    }
   });
   document.getElementById('descuento').addEventListener('input', recalcular);
   document.getElementById('editar-presupuesto').addEventListener('submit', event => {

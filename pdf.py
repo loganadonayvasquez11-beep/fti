@@ -313,7 +313,7 @@ def nota_venta(venta_id, escala=100):
     """PDF de una venta: datos del cliente, detalle, totales y condiciones de pago."""
     v = query(
         """SELECT v.*, c.nombre AS cliente, c.documento, c.telefono, c.direccion, u.nombre AS vendedor
-             FROM ventas v JOIN clientes c ON c.id = v.cliente_id JOIN usuarios u ON u.id = c.vendedor_id
+             FROM ventas v JOIN clientes c ON c.id = v.cliente_id JOIN usuarios u ON u.id = v.vendedor_id
             WHERE v.id = ?""", (venta_id,), one=True)
     if v is None:
         return None

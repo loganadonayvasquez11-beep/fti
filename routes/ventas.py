@@ -287,7 +287,7 @@ def carrito():
 
 
 @bp.route("/confirmar", methods=["GET", "POST"])
-@roles_required("vendedor")
+@roles_required("admin", "vendedor")
 def confirmar():
     """PASO 3 · Confirmación: resumen final; al confirmar se genera la solicitud (crédito) o la venta (contado)."""
     cart, b = _carrito(), _borrador()
@@ -297,25 +297,34 @@ def confirmar():
         return redirect(url_for("ventas.carrito"))
     presupuesto_origen = to_int(session.get(PRESUPUESTO_ORIGEN))
     permitir_cliente_otro_vendedor = False
+    vendedor_responsable = g.user["id"]
     if presupuesto_origen:
         origen = query(
-            """SELECT cliente_id, venta_id FROM presupuestos
-                WHERE id = ? AND vendedor_id = ?""",
-            (presupuesto_origen, g.user["id"]), one=True,
+            """SELECT cliente_id, venta_id, vendedor_id FROM presupuestos
+                WHERE id = ?""",
+            (presupuesto_origen,), one=True,
         )
         if origen is None or origen["venta_id"] is not None:
             aviso("El presupuesto ya fue convertido o traspasado a otro vendedor.", "error")
             _limpiar_venta()
             return redirect(url_for("ventas.presupuestos"))
+        if g.user["rol"] == "vendedor" and origen["vendedor_id"] != g.user["id"]:
+            _limpiar_venta()
+            abort(404)
+        if g.user["rol"] == "admin":
+            vendedor_responsable = origen["vendedor_id"]
         permitir_cliente_otro_vendedor = (
-            origen["cliente_id"] == to_int(b.get("cliente_id"))
+            g.user["rol"] == "admin"
+            or origen["cliente_id"] == to_int(b.get("cliente_id"))
         )
+    elif g.user["rol"] == "admin":
+        abort(403)
     if request.method == "POST":
         items = [{"producto_id": pid, "cantidad": cant, "precio": (b.get("precios") or {}).get(pid, "")}
                  for pid, cant in cart.items()]
         try:
             venta_id = services.crear_venta(
-                g.user["id"], b, items,
+                vendedor_responsable, b, items,
                 permitir_cliente_otro_vendedor=permitir_cliente_otro_vendedor,
             )
         except ValueError as e:
@@ -325,7 +334,7 @@ def confirmar():
         if presupuesto_id:
             try:
                 services.marcar_presupuesto_convertido(
-                    presupuesto_id, g.user["id"], venta_id,
+                    presupuesto_id, vendedor_responsable, venta_id,
                     cuota_inicial=to_float(b.get("cuota_inicial")),
                 )
             except ValueError as e:
@@ -399,32 +408,37 @@ def presupuestos():
     """Lista presupuestos propios para vendedores y de toda la cartera para admin."""
     admin = g.user["rol"] == "admin"
     vendedor = to_int(request.args.get("vendedor"))
+    q = request.args.get("q", "").strip()
+    estado = request.args.get("estado", "")
+    args = []
+    joins = """FROM presupuestos p JOIN clientes c ON c.id = p.cliente_id"""
     if admin:
-        filas = query(
-            """SELECT p.*, c.nombre AS cliente, c.vendedor_id AS cliente_vendedor_id,
-                      u.nombre AS vendedor
-                 FROM presupuestos p JOIN clientes c ON c.id = p.cliente_id
-                 JOIN usuarios u ON u.id = p.vendedor_id
-                WHERE (? = 0 OR p.vendedor_id = ?)
-                ORDER BY p.actualizado DESC, p.id DESC""",
-            (vendedor, vendedor),
-        )
+        sql = """SELECT p.*, c.nombre AS cliente, c.vendedor_id AS cliente_vendedor_id,
+                        u.nombre AS vendedor
+                   """ + joins + """ JOIN usuarios u ON u.id = p.vendedor_id
+                  WHERE p.venta_id IS NULL"""
+        if vendedor:
+            sql += " AND p.vendedor_id = ?"; args.append(vendedor)
         vendedores = query(
             "SELECT id, nombre FROM usuarios WHERE rol = 'vendedor' AND activo = 1 ORDER BY nombre"
         )
     elif g.user["rol"] == "vendedor":
-        filas = query(
-            """SELECT p.*, c.nombre AS cliente, c.vendedor_id AS cliente_vendedor_id
-                 FROM presupuestos p JOIN clientes c ON c.id = p.cliente_id
-                WHERE p.vendedor_id = ? ORDER BY p.actualizado DESC, p.id DESC""",
-            (g.user["id"],),
-        )
+        sql = """SELECT p.*, c.nombre AS cliente, c.vendedor_id AS cliente_vendedor_id
+                   """ + joins + " WHERE p.venta_id IS NULL AND p.vendedor_id = ?"
+        args.append(g.user["id"])
         vendedores = []
     else:
         abort(403)
+    if estado in ("contado", "credito"):
+        sql += " AND p.tipo_pago = ?"; args.append(estado)
+    if q:
+        sql += " AND (c.nombre LIKE ? OR CAST(p.id AS TEXT) LIKE ?)"; args += [f"%{q}%"] * 2
+    sql += " ORDER BY p.actualizado DESC, p.id DESC"
+    filas = query(sql, tuple(args))
     return render_template(
         "ventas/presupuestos.html", presupuestos=filas, admin=admin,
-        vendedores=vendedores, vendedor=vendedor, n_carrito=bool(_carrito()),
+        vendedores=vendedores, vendedor=vendedor, q=q, estado=estado,
+        n_carrito=bool(_carrito()),
     )
 
 
@@ -494,7 +508,7 @@ def editar_presupuesto(presupuesto_id):
             (vendedor_id, p["cliente_id"]),
         )
     productos = query(
-        "SELECT id, codigo, nombre, unidad, precio_mayor_usd FROM productos WHERE activo = 1 ORDER BY nombre"
+        "SELECT id, codigo, nombre, unidad, precio_mayor_usd, stock FROM productos WHERE activo = 1 AND stock > 0 ORDER BY nombre"
     )
     return render_template(
         "ventas/presupuesto_editar.html", p=p, lineas=guardado["lineas"],
@@ -560,9 +574,19 @@ def traspasar_presupuesto(presupuesto_id):
 @login_required
 def convertir_presupuesto(presupuesto_id):
     """Permite al vendedor preparar el carrito; solo este puede crear la venta al confirmarla."""
-    if g.user["rol"] != "vendedor":
+    if g.user["rol"] not in ("admin", "vendedor"):
         abort(403)
-    guardado = services.presupuesto_vendedor(presupuesto_id, g.user["id"])
+    if g.user["rol"] == "admin":
+        p_responsable = query(
+            "SELECT vendedor_id FROM presupuestos WHERE id = ?",
+            (presupuesto_id,), one=True,
+        )
+        if p_responsable is None:
+            abort(404)
+        vendedor_id = p_responsable["vendedor_id"]
+    else:
+        vendedor_id = g.user["id"]
+    guardado = services.presupuesto_vendedor(presupuesto_id, vendedor_id)
     if guardado is None or guardado["presupuesto"]["venta_id"] is not None:
         abort(404)
     p = guardado["presupuesto"]
@@ -653,7 +677,7 @@ def editar(venta_id):
         (venta_id,),
     )
     productos = query(
-        "SELECT id, codigo, nombre, unidad, precio_mayor_usd FROM productos WHERE activo = 1 ORDER BY nombre"
+        "SELECT id, codigo, nombre, unidad, precio_mayor_usd, stock FROM productos WHERE activo = 1 AND stock > 0 ORDER BY nombre"
     )
     return render_template("ventas/editar.html", v=venta, lineas=lineas,
                            productos=productos, paso=2, admin_edit=admin)

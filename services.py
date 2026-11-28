@@ -156,6 +156,8 @@ def _lineas_carrito(borrador, carrito):
         prod = db.execute("SELECT * FROM productos WHERE id = ? AND activo = 1", (to_int(pid),)).fetchone()
         if prod is None:
             raise ValueError("Uno de los productos ya no está disponible en el catálogo.")
+        if float(prod["stock"]) <= 0:
+            raise ValueError(f"«{prod['nombre']}» no tiene existencias disponibles.")
         cant = to_float(cant)
         if not cant.is_integer() or cant <= 0:
             raise ValueError(f"La cantidad de «{prod['nombre']}» debe ser un número entero mayor que cero.")
@@ -360,7 +362,7 @@ def eliminar_presupuesto(presupuesto_id, vendedor_id):
 
 
 def marcar_presupuesto_convertido(presupuesto_id, vendedor_id, venta_id, cuota_inicial=0):
-    """Actualiza el presupuesto con la venta confirmada que se creó desde él."""
+    """Marca la conversión y elimina el presupuesto de la lista de presupuestos."""
     db = get_db()
     with db:
         venta = db.execute(
@@ -384,14 +386,7 @@ def marcar_presupuesto_convertido(presupuesto_id, vendedor_id, venta_id, cuota_i
         )
         if cur.rowcount != 1:
             raise ValueError("El presupuesto ya fue convertido o dejó de estar disponible.")
-        db.execute("DELETE FROM presupuesto_detalles WHERE presupuesto_id = ?", (presupuesto_id,))
-        db.execute(
-            """INSERT INTO presupuesto_detalles
-               (presupuesto_id, producto_id, cantidad, precio_lista, precio_unit, modificado, subtotal)
-               SELECT ?, producto_id, cantidad, precio_lista, precio_unit, modificado, subtotal
-                 FROM venta_detalles WHERE venta_id = ? ORDER BY id""",
-            (presupuesto_id, venta_id),
-        )
+        db.execute("DELETE FROM presupuestos WHERE id = ? AND vendedor_id = ?", (presupuesto_id, vendedor_id))
     audit("presupuesto_convertido", f"presupuesto #{presupuesto_id} venta #{venta_id}")
 
 
@@ -536,6 +531,8 @@ def crear_venta(vendedor_id, form, items, permitir_cliente_otro_vendedor=False):
         ).fetchone()
         if prod is None:
             raise ValueError("Uno de los productos ya no está disponible en el catálogo.")
+        if float(prod["stock"]) <= 0:
+            raise ValueError(f"«{prod['nombre']}» no tiene existencias disponibles.")
         cant = to_float(it["cantidad"])
         if not cant.is_integer() or cant <= 0:
             raise ValueError(f"La cantidad de «{prod['nombre']}» debe ser un número entero mayor que cero.")
@@ -849,6 +846,7 @@ def rechazar_venta(venta_id, admin_id, motivo):
         )
         db.execute("UPDATE abonos SET anulado=1 WHERE deuda_id IN (SELECT id FROM deudas WHERE venta_id=?) AND anulado=0", (venta_id,))
         db.execute("UPDATE deudas SET estado='anulada' WHERE venta_id=? AND estado='pendiente'", (venta_id,))
+        db.execute("DELETE FROM presupuestos WHERE venta_id = ?", (venta_id,))
     audit("venta_rechazada", f"{v['numero']} — {motivo}; abonos iniciales asociados anulados")
     from push_notifications import cerrar_aviso_rol
     cerrar_aviso_rol("admin", f"venta-{venta_id}")
@@ -883,6 +881,7 @@ def anular_venta(venta_id, admin_id, motivo):
             )
         db.execute("UPDATE ventas SET estado='anulada', pagada=0, motivo=? WHERE id=?", (motivo, venta_id))
         db.execute("UPDATE deudas SET estado='anulada' WHERE venta_id=?", (venta_id,))
+        db.execute("DELETE FROM presupuestos WHERE venta_id = ?", (venta_id,))
     for a in abonos:
         audit("abono_anulado_por_venta", f"abono #{a['id']} deuda #{a['deuda_id']} venta #{v['numero']}")
     audit("venta_anulada", f"{v['numero']} — {motivo}; stock devuelto; abonos anulados={len(abonos)}; deudas anuladas")
@@ -913,6 +912,8 @@ def registrar_abono(deuda_id, monto, moneda, metodo, referencia, nota, usuario):
     Devuelve el id del abono.
     """
     db = get_db()
+    if usuario["rol"] == "vendedor":
+        raise ValueError("Los vendedores no tienen permiso para registrar abonos.")
     d = db.execute("SELECT * FROM v_deudas WHERE id = ?", (deuda_id,)).fetchone()
     if d is None:
         raise ValueError("Deuda no encontrada.")
@@ -1214,6 +1215,7 @@ def programar_salida(armado_id, fecha_salida, usuario_id):
 
     with db:
         db.execute("UPDATE armados SET fecha_salida = ? WHERE id = ?", (fecha, armado_id))
+        db.execute("UPDATE ventas SET fecha = ? WHERE id = ?", (f"{fecha} 00:00:00", armado["venta_id"]))
         if armado["tipo_pago"] == "credito":
             deuda = db.execute(
                 "SELECT id, dias_credito FROM deudas WHERE venta_id = ? AND estado != 'anulada'",

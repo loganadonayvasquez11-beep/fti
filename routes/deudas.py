@@ -87,7 +87,7 @@ def detalle(deuda_id):
 
 
 @bp.route("/deudas/<int:deuda_id>/abonar", methods=["POST"])
-@login_required
+@roles_required("admin")
 def abonar(deuda_id):
     """Registra un abono (parcial o total) en dólares."""
     _deuda_o_404(deuda_id)

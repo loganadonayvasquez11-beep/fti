@@ -4,18 +4,33 @@
 {% block contenido %}
 <section class="card">
   {% if admin %}
-  <p class="hint">Administra los presupuestos de todos los vendedores. Puedes crearlos, editarlos, traspasarlos o eliminarlos; solo el vendedor responsable puede convertirlos en venta.</p>
-  <form method="get" class="actions">
+    <p class="hint">Administra los presupuestos de todos los vendedores. Puedes crearlos, editarlos, traspasarlos, convertirlos o eliminarlos.</p>
+    <form method="get" class="filters card">
+      <input name="q" value="{{ q }}" placeholder="Buscar por cliente o número">
+      <select name="estado">
+        <option value="">Todas las formas de pago</option>
+        <option value="contado" {{ 'selected' if estado == 'contado' }}>Contado</option>
+        <option value="credito" {{ 'selected' if estado == 'credito' }}>Crédito</option>
+      </select>
     <label>Vendedor
       <select name="vendedor" onchange="this.form.submit()">
         <option value="0">Todos los vendedores</option>
         {% for u in vendedores %}<option value="{{ u.id }}" {{ 'selected' if u.id == vendedor }}>{{ u.nombre }}</option>{% endfor %}
       </select>
     </label>
-    <noscript><button class="btn">Filtrar</button></noscript>
+    <button class="btn">Filtrar</button>
   </form>
   {% else %}
   <p class="hint">Tus presupuestos guardados aparecen aquí y en la ficha de cada cliente. No reservan ni descuentan stock; al convertirlos podrás revisar los productos y las condiciones antes de confirmar la venta.</p>
+  <form method="get" class="filters card">
+    <input name="q" value="{{ q }}" placeholder="Buscar por cliente o número">
+    <select name="estado">
+      <option value="">Todas las formas de pago</option>
+      <option value="contado" {{ 'selected' if estado == 'contado' }}>Contado</option>
+      <option value="credito" {{ 'selected' if estado == 'credito' }}>Crédito</option>
+    </select>
+    <button class="btn">Filtrar</button>
+  </form>
   {% endif %}
   {% if presupuestos %}
   <div class="table-wrap"><table class="stack compacta">
@@ -37,6 +52,10 @@
           {% if admin %}
             {% if not p.venta_id %}
             <a class="btn sm" href="{{ url_for('ventas.editar_presupuesto', presupuesto_id=p.id) }}">Editar</a>
+            <form method="post" action="{{ url_for('ventas.convertir_presupuesto', presupuesto_id=p.id) }}"
+                  onsubmit="return confirm('Se cargará este presupuesto para que el administrador revise y confirme la venta del vendedor responsable. ¿Continuar?');">
+              {{ csrf_field() }}<button class="btn primary sm">Pasar a venta</button>
+            </form>
             <form method="post" action="{{ url_for('ventas.traspasar_presupuesto', presupuesto_id=p.id) }}">
               {{ csrf_field() }}
               <select name="vendedor_id" aria-label="Traspasar presupuesto #{{ p.id }}" required>
@@ -45,7 +64,6 @@
               </select>
               <button class="btn sm">Traspasar</button>
             </form>
-            <small class="muted">Solo el vendedor responsable puede convertirlo en venta.</small>
             {% endif %}
             <form method="post" action="{{ url_for('ventas.eliminar_presupuesto', presupuesto_id=p.id) }}"
                   onsubmit="return confirm('¿Eliminar definitivamente este presupuesto? La venta asociada, si existe, se conservará.');">
