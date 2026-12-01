@@ -319,6 +319,12 @@ def resumen_presupuesto_guardado(presupuesto_id, vendedor_id):
     if guardado is None:
         return None
     p = guardado["presupuesto"]
+    subtotal = p["subtotal"]
+    descuento = p["descuento"]
+    iva_porcentaje = iva_porcentaje_actual()
+    base_imponible = max(float(subtotal) - float(descuento), 0.0)
+    iva = _monto_iva(base_imponible, iva_porcentaje)
+    total = round(base_imponible + iva, 2)
     cliente = {
         "id": p["cliente_id"], "nombre": p["cliente"], "documento": p["documento"],
         "telefono": p["telefono"], "direccion": p["direccion"],
@@ -333,12 +339,12 @@ def resumen_presupuesto_guardado(presupuesto_id, vendedor_id):
             for l in guardado["lineas"]
         ],
         "tipo_pago": p["tipo_pago"], "dias": dias_credito_para(
-            query("SELECT * FROM clientes WHERE id = ?", (p["cliente_id"],), one=True), p["total"]
+            query("SELECT * FROM clientes WHERE id = ?", (p["cliente_id"],), one=True), total
         ) if p["tipo_pago"] == "credito" else 0,
         "cuota_inicial": p["cuota_inicial"], "metodo_pago": p["metodo_pago"],
-        "subtotal": p["subtotal"], "descuento_porcentaje": p["descuento_porcentaje"],
-        "descuento": p["descuento"], "iva": p["iva"], "iva_porcentaje": p["iva_porcentaje"],
-        "total": p["total"],
+        "subtotal": subtotal, "descuento_porcentaje": p["descuento_porcentaje"],
+        "descuento": descuento, "iva": iva, "iva_porcentaje": iva_porcentaje,
+        "total": total,
         "moneda": "USD", "nota": p["nota"] or "",
     }
 
