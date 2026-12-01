@@ -84,7 +84,7 @@
     <div class="total-box">
       <div><span>Subtotal</span><b id="total-subtotal">0,00</b></div>
       <div><span>Descuento (<span id="total-descuento-porcentaje">{{ v.descuento_porcentaje }}</span>%)</span><b id="total-descuento">0,00</b></div>
-      <div><span>IVA (16%)</span><b id="total-iva">0,00</b></div>
+      <div><span>{% if iva_porcentaje %}IVA ({{ iva_porcentaje }}%){% else %}IVA (no aplicado){% endif %}</span><b id="total-iva">0,00</b></div>
       <div class="grande"><span>Total</span><b id="total-final">0,00</b></div>
     </div>
     <div class="actions">
@@ -100,6 +100,7 @@
   const form = document.getElementById('editar-pedido');
   const cuerpo = document.getElementById('lineas-pedido');
   const selector = document.getElementById('agregar-producto');
+  const ivaPorcentaje = {{ iva_porcentaje }};
   const fmt = n => n.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const existente = id => [...cuerpo.querySelectorAll('tr.linea')].some(fila => fila.dataset.producto === id);
   const opciones = () => [...selector.options].filter(opcion => opcion.value);
@@ -116,7 +117,7 @@
     subtotal = Math.round(subtotal * 100) / 100;
     const descuentoPorcentaje = Number(document.getElementById('descuento').value) || 0;
     const descuento = Math.round((subtotal * descuentoPorcentaje / 100 + Number.EPSILON) * 100) / 100;
-    const iva = Math.round((Math.max(subtotal - descuento, 0) * 0.16 + Number.EPSILON) * 100) / 100;
+    const iva = Math.round((Math.max(subtotal - descuento, 0) * ivaPorcentaje / 100 + Number.EPSILON) * 100) / 100;
     document.getElementById('total-subtotal').textContent = fmt(subtotal);
     document.getElementById('total-descuento').textContent = fmt(descuento);
     document.getElementById('total-iva').textContent = fmt(iva);

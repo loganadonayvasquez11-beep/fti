@@ -177,19 +177,27 @@ def _monto_descuento(subtotal, porcentaje):
     )
 
 
-def _monto_iva(base_imponible):
+def _monto_iva(base_imponible, porcentaje=None):
+    if porcentaje is None:
+        porcentaje = iva_porcentaje_actual()
     return float(
-        (Decimal(str(base_imponible)) * Decimal(IVA_PORCENTAJE) / Decimal(100)).quantize(
+        (Decimal(str(base_imponible)) * Decimal(porcentaje) / Decimal(100)).quantize(
             Decimal("0.01"), rounding=ROUND_HALF_UP
         )
     )
 
 
-def _totales_presupuesto(borrador, lineas):
+def iva_porcentaje_actual():
+    return IVA_PORCENTAJE if get_config("iva_aplicado", "1") == "1" else 0
+
+
+def _totales_presupuesto(borrador, lineas, iva_porcentaje=None):
+    if iva_porcentaje is None:
+        iva_porcentaje = iva_porcentaje_actual()
     subtotal = round(sum(l["subtotal"] for l in lineas), 2)
     descuento_porcentaje = _descuento_porcentaje(borrador.get("descuento_porcentaje"))
     descuento = _monto_descuento(subtotal, descuento_porcentaje)
-    iva = _monto_iva(subtotal - descuento)
+    iva = _monto_iva(subtotal - descuento, iva_porcentaje)
     total = round(subtotal - descuento + iva, 2)
     return subtotal, descuento_porcentaje, descuento, iva, total
 
@@ -210,7 +218,10 @@ def resumen_venta(vendedor_id, borrador, carrito, permitir_cliente_otro_vendedor
         raise ValueError("Selecciona una forma de pago válida.")
     tasa = tasa_actual()
     lineas = _lineas_carrito(borrador, carrito)
-    subtotal, descuento_porcentaje, descuento, iva, total = _totales_presupuesto(borrador, lineas)
+    iva_porcentaje = iva_porcentaje_actual()
+    subtotal, descuento_porcentaje, descuento, iva, total = _totales_presupuesto(
+        borrador, lineas, iva_porcentaje
+    )
     total_usd = a_usd(total, moneda, tasa)
     cuota = round(parse_decimal_input(borrador.get("cuota_inicial"), "La cuota inicial", 0), 2) if tipo_pago == "credito" else 0.0
     if cuota > total + 0.005:
@@ -219,7 +230,7 @@ def resumen_venta(vendedor_id, borrador, carrito, permitir_cliente_otro_vendedor
         "cliente": cliente, "lineas": lineas, "tipo_pago": tipo_pago,
         "moneda": moneda, "tasa": tasa, "subtotal": subtotal,
         "descuento_porcentaje": descuento_porcentaje, "descuento": descuento,
-        "iva": iva, "iva_porcentaje": IVA_PORCENTAJE, "total": total,
+        "iva": iva, "iva_porcentaje": iva_porcentaje, "total": total,
         "total_usd": total_usd, "cuota_inicial": cuota, "metodo_pago": borrador.get("metodo_pago", ""),
         "nota": borrador.get("nota", ""),
         "dias": dias_credito_para(cliente, total_usd) if tipo_pago == "credito" else 0,
@@ -508,7 +519,8 @@ def crear_venta(vendedor_id, form, items, permitir_cliente_otro_vendedor=False):
     subtotal = round(sum(l["subtotal"] for l in lineas), 2)
     descuento_porcentaje = _descuento_porcentaje(form.get("descuento_porcentaje"))
     descuento = _monto_descuento(subtotal, descuento_porcentaje)
-    iva = _monto_iva(subtotal - descuento)
+    iva_porcentaje = iva_porcentaje_actual()
+    iva = _monto_iva(subtotal - descuento, iva_porcentaje)
     total = round(subtotal - descuento + iva, 2)
     total_usd = a_usd(total, moneda, tasa)
 
@@ -533,7 +545,7 @@ def crear_venta(vendedor_id, form, items, permitir_cliente_otro_vendedor=False):
                 fecha_aprobacion)
                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
             (ahora(), cliente["id"], vendedor_id, tipo_pago, dias, moneda, tasa,
-             form.get("metodo_pago", "").strip(), subtotal, descuento_porcentaje, descuento, iva, IVA_PORCENTAJE,
+             form.get("metodo_pago", "").strip(), subtotal, descuento_porcentaje, descuento, iva, iva_porcentaje,
              total, total_usd, estado,
              1 if auto else 0, form.get("nota", "").strip(), ahora() if auto else None),
         )
@@ -648,7 +660,8 @@ def editar_venta_pendiente(venta_id, vendedor_id, items, descuento_porcentaje, n
         subtotal = round(sum(linea["subtotal"] for linea in lineas), 2)
         descuento_porcentaje = _descuento_porcentaje(descuento_porcentaje)
         descuento = _monto_descuento(subtotal, descuento_porcentaje)
-        iva = _monto_iva(subtotal - descuento)
+        iva_porcentaje = iva_porcentaje_actual()
+        iva = _monto_iva(subtotal - descuento, iva_porcentaje)
         total = round(subtotal - descuento + iva, 2)
         total_usd = a_usd(total, venta["moneda"], venta["tasa"])
 
@@ -682,7 +695,7 @@ def editar_venta_pendiente(venta_id, vendedor_id, items, descuento_porcentaje, n
             """UPDATE ventas SET subtotal = ?, descuento_porcentaje = ?, descuento = ?, iva = ?, iva_porcentaje = ?,
                total = ?, total_usd = ?,
                dias_credito = ?, nota = ?, fecha = COALESCE(?, fecha) WHERE id = ?""",
-            (subtotal, descuento_porcentaje, descuento, iva, IVA_PORCENTAJE, total, total_usd, dias_credito, (nota or "").strip(),
+            (subtotal, descuento_porcentaje, descuento, iva, iva_porcentaje, total, total_usd, dias_credito, (nota or "").strip(),
              fecha_compra_nueva, venta_id),
         )
         if venta["estado"] == "aprobada":

@@ -7,6 +7,7 @@
   const filas = [...form.querySelectorAll('tr.linea')];
   const fmt = n => n.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const r2 = n => Math.round(n * 100) / 100;
+  const ivaPorcentaje = Number(form.dataset.ivaPorcentaje) || 0;
   const esCredito = () => form.querySelector('[name=tipo_pago]:checked').value === 'credito';
   let totalUsd = 0;
 
@@ -49,7 +50,7 @@
     const descuentoPorcentaje = parseInt(document.getElementById('descuento').value, 10) || 0;
     const desc = r2(subtotal * descuentoPorcentaje / 100);
     const baseImponible = Math.max(r2(subtotal - desc), 0);
-    const iva = r2(baseImponible * 0.16);
+    const iva = r2(baseImponible * ivaPorcentaje / 100);
     const total = r2(baseImponible + iva);
     document.getElementById('t-sub').textContent = fmt(subtotal);
     document.getElementById('t-descuento-porcentaje').textContent = descuentoPorcentaje;

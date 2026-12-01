@@ -111,6 +111,7 @@ CONFIG_POR_DEFECTO = {
     "empresa_rif": "",
     "empresa_direccion": "",
     "empresa_telefono": "",
+    "iva_aplicado": "1",
     "contado_requiere_aprobacion": "0",
     "dias_por_vencer": "3",
     "stock_alerta_defecto": "10",
@@ -204,8 +205,10 @@ def migrar_presupuestos(db):
         subtotal REAL NOT NULL);
     CREATE INDEX IF NOT EXISTS ix_presupuesto_detalles ON presupuesto_detalles(presupuesto_id);
     """)
+    migrar_iva = {}
     for tabla in ("ventas", "presupuestos"):
         columnas = table_columns(db, tabla)
+        migrar_iva[tabla] = "iva" not in columnas or "iva_porcentaje" not in columnas
         if "descuento_porcentaje" not in columnas:
             db.execute(
                 f"ALTER TABLE {tabla} ADD COLUMN descuento_porcentaje INTEGER NOT NULL DEFAULT 0"
@@ -227,7 +230,7 @@ def migrar_presupuestos(db):
     ventas_sin_iva = db.execute(
         """SELECT id, subtotal, descuento FROM ventas
             WHERE iva_porcentaje != 16 OR (iva = 0 AND subtotal - descuento > 0.03)"""
-    ).fetchall()
+    ).fetchall() if migrar_iva["ventas"] else []
     for venta in ventas_sin_iva:
         base = max(
             Decimal(str(venta["subtotal"])) - Decimal(str(venta["descuento"])),
@@ -264,7 +267,7 @@ def migrar_presupuestos(db):
     presupuestos_sin_iva = db.execute(
         """SELECT id, subtotal, descuento FROM presupuestos
             WHERE iva_porcentaje != 16 OR (iva = 0 AND subtotal - descuento > 0.03)"""
-    ).fetchall()
+    ).fetchall() if migrar_iva["presupuestos"] else []
     for presupuesto in presupuestos_sin_iva:
         base = max(
             Decimal(str(presupuesto["subtotal"])) - Decimal(str(presupuesto["descuento"])),

@@ -48,7 +48,7 @@
   <div class="total-box right">
     <div><span>Subtotal</span><b>{{ v.subtotal|money(v.moneda) }}</b></div>
     {% if v.descuento %}<div><span>Descuento ({{ v.descuento_porcentaje }}%)</span><b>- {{ v.descuento|money(v.moneda) }}</b></div>{% endif %}
-    <div><span>IVA ({{ v.iva_porcentaje }}%)</span><b>{{ v.iva|money(v.moneda) }}</b></div>
+    <div><span>{% if v.iva_porcentaje %}IVA ({{ v.iva_porcentaje }}%){% else %}IVA (no aplicado){% endif %}</span><b>{{ v.iva|money(v.moneda) }}</b></div>
     <div class="grande"><span>Total</span><b>{{ v.total|money(v.moneda) }}</b></div>
   </div>
   {% if v.nota %}<p class="muted">Nota: {{ v.nota }}</p>{% endif %}

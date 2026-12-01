@@ -17,6 +17,8 @@
 
   <h2>Reglas</h2>
   <label>Avisar "por vencer" cuando falten (días)<input type="number" min="0" name="dias_por_vencer" value="{{ cfg.dias_por_vencer }}"></label>
+  <label class="check"><input type="checkbox" name="iva_aplicado" value="1" {{ 'checked' if cfg.iva_aplicado|default('1') == '1' }}>
+    Aplicar IVA del 16% a todas las ventas y presupuestos</label>
   <label class="check"><input type="checkbox" name="contado_requiere_aprobacion" value="1" {{ 'checked' if cfg.contado_requiere_aprobacion == '1' }}>
     Las ventas de contado también necesitan mi aprobación (si no, se aprueban solas y descuentan stock al instante)</label>
   <div class="actions"><button class="btn primary">Guardar configuración</button></div>

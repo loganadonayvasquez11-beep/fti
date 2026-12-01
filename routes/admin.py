@@ -197,8 +197,9 @@ def configuracion():
             set_config(clave, f.get(clave, "").strip())
         set_config("dias_por_vencer", max(to_int(f.get("dias_por_vencer"), 3), 0))
         set_config("stock_alerta_defecto", max(to_float(f.get("stock_alerta_defecto"), 10), 0))
+        set_config("iva_aplicado", "1" if f.get("iva_aplicado") else "0")
         set_config("contado_requiere_aprobacion", "1" if f.get("contado_requiere_aprobacion") else "0")
-        audit("configuracion", "datos de empresa y reglas actualizados")
+        audit("configuracion", "datos de empresa, reglas e IVA actualizados")
         aviso("Configuración guardada.")
         return redirect(url_for("admin.configuracion"))
     cfg = {r["clave"]: r["valor"] for r in query("SELECT clave, valor FROM configuracion")}

@@ -265,7 +265,8 @@ def carrito():
         clientes = query("SELECT * FROM clientes WHERE vendedor_id = ? AND activo = 1 ORDER BY nombre",
                          (g.user["id"],))
     return render_template("ventas/carrito.html", lineas=_productos_del_carrito(), clientes=clientes,
-                           b=_borrador(), paso=2, presupuesto_origen=session.get(PRESUPUESTO_ORIGEN))
+                           b=_borrador(), paso=2, presupuesto_origen=session.get(PRESUPUESTO_ORIGEN),
+                           iva_porcentaje=services.iva_porcentaje_actual())
 
 
 @bp.route("/confirmar", methods=["GET", "POST"])
@@ -490,6 +491,7 @@ def editar_presupuesto(presupuesto_id):
     return render_template(
         "ventas/presupuesto_editar.html", p=p, lineas=guardado["lineas"],
         clientes=clientes, productos=productos,
+        iva_porcentaje=services.iva_porcentaje_actual(),
     )
 
 
@@ -652,7 +654,8 @@ def editar(venta_id):
         "SELECT id, codigo, nombre, unidad, precio_mayor_usd, stock FROM productos WHERE activo = 1 AND stock > 0 ORDER BY nombre"
     )
     return render_template("ventas/editar.html", v=venta, lineas=lineas,
-                           productos=productos, paso=2, admin_edit=admin)
+                           productos=productos, paso=2, admin_edit=admin,
+                           iva_porcentaje=services.iva_porcentaje_actual())
 
 
 @bp.route("/<int:venta_id>/armado/confirmar-admin", methods=["POST"])

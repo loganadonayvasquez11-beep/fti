@@ -354,7 +354,8 @@ def _pdf_venta(v, det, deuda=None, titulo="NOTA DE ENTREGA", numero=None, es_pre
             f"Descuento ({v['descuento_porcentaje']}%)",
             "- " + fmt_money(v["descuento"], m),
         ])
-    tot.append([f"IVA ({v['iva_porcentaje']}%)", fmt_money(v["iva"], m)])
+    etiqueta_iva = f"IVA ({v['iva_porcentaje']}%)" if v["iva_porcentaje"] else "IVA (no aplicado)"
+    tot.append([etiqueta_iva, fmt_money(v["iva"], m)])
     tot.append(["TOTAL", fmt_money(v["total"], m)])
     tt = Table(tot, colWidths=[45 * mm, 45 * mm], hAlign="RIGHT")
     fila_total = len(tot) - 1
