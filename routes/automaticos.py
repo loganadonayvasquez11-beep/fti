@@ -1,4 +1,3 @@
-"""Endpoints protegidos para integraciones automáticas externas."""
 import hmac
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -13,7 +12,6 @@ bp = Blueprint("automaticos", __name__)
 
 @bp.route("/integraciones/historico-diario.pdf")
 def historico_diario_pdf():
-    """Genera y entrega el PDF del día anterior a la automatización autorizada."""
     token_configurado = current_app.config.get("DAILY_ARCHIVE_TOKEN", "")
     token_recibido = request.headers.get("X-Archive-Token", "")
     if not token_configurado:

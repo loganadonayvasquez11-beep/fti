@@ -1,4 +1,4 @@
-{# Macros reutilizables: iconos, etiquetas de estado y campos de formulario #}
+
 
 {% macro ico(n) -%}
 <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -21,20 +21,20 @@
 </svg>
 {%- endmacro %}
 
-{# Etiqueta de estado de una venta #}
+
 {% macro estado_venta(e) -%}
 {%- set m = {'pendiente': ('warn', 'Pendiente'), 'aprobada': ('ok', 'Aprobada'), 'rechazada': ('bad', 'Rechazada'), 'anulada': ('mute', 'Anulada')} -%}
 <span class="badge {{ m[e][0] }}">{{ m[e][1] }}</span>
 {%- endmacro %}
 
-{# Etiqueta de estado de una deuda (considera vencimiento) #}
+
 {% macro estado_deuda_tag(d) -%}
 {%- set e = estado_deuda(d) -%}
 {%- set m = {'pendiente': ('warn', 'Por aprobar'), 'pagada': ('ok', 'Pagada'), 'anulada': ('mute', 'Anulada'), 'vencida': ('bad', 'Vencida'), 'por_vencer': ('warn', 'Por vencer'), 'al_dia': ('info', 'Al día')} -%}
 <span class="badge {{ m[e][0] }}">{{ m[e][1] }}</span>
 {%- endmacro %}
 
-{# Estado del armado de una venta aprobada: armado / aún no se ha armado. Las ventas anteriores a esta función no lo muestran. #}
+
 {% macro armado_tag(estado_venta, armado_estado, req, admin=False) -%}
 {%- if estado_venta == 'aprobada' and req -%}
   {%- if armado_estado == 'armado' %}<span class="badge ok">Armado ✓</span>
@@ -43,25 +43,25 @@
 {%- endif -%}
 {%- endmacro %}
 
-{# Etiqueta contado / crédito #}
+
 {% macro tipo_pago_tag(t) -%}
 <span class="badge {{ 'info' if t == 'credito' else 'mute' }}">{{ 'Crédito' if t == 'credito' else 'Contado' }}</span>
 {%- endmacro %}
 
-{# Clase CSS que pinta todo el recuadro del cliente según su color (verde / amarillo / rojo) #}
+
 {% macro cli_clase(c) -%}{{ 'cli-' ~ c if c else '' }}{%- endmacro %}
 
-{# Semáforo del cliente (verde / amarillo / rojo). Solo lo asigna el admin; todos lo ven. #}
+
 {% macro color_cliente(c, con_texto=False) -%}
 {%- if c %}<span class="dot {{ c }}" title="Cliente {{ c }}"></span>{% if con_texto %} <span class="dot-txt">{{ c|capitalize }}</span>{% endif %}{% endif -%}
 {%- endmacro %}
 
-{# Etiqueta del tipo de vendedor #}
+
 {% macro tipo_vendedor_tag(t) -%}
 <span class="badge {{ 'info' if t == 'especial' else 'mute' }}">{{ 'Especial' if t == 'especial' else 'Normal' }}</span>
 {%- endmacro %}
 
-{# Bloque de mensajes flash #}
+
 {% macro flashes() -%}
 {% with msgs = get_flashed_messages(with_categories=true) %}
 {% if msgs %}<div class="flashes">{% for cat, m in msgs %}<div class="flash {{ cat }}">{{ m }}</div>{% endfor %}</div>{% endif %}

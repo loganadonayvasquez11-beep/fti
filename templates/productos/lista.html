@@ -29,7 +29,7 @@
     {% if es_admin %}<th class="r">Alerta mín.</th>{% endif %}{% if es_admin %}<th class="r">Acciones</th>{% endif %}</tr></thead>
   <tbody>
   {% for p in productos %}
-    {# alerta: el admin y el vendedor normal ven el producto en rojo cuando está en su mínimo (el normal sin ver cantidades) #}
+
     {% set alerta = (es_admin or not puede_ver_stock) and p.stock <= p.minimo_ef %}
     {% set agotado = p.stock <= 0 %}
     <tr class="{{ 'inactivo' if not p.activo }} {{ 'en-alerta' if alerta }} {{ 'alerta-vend' if alerta and not puede_ver_stock }}" data-busqueda="{{ (p.codigo ~ ' ' ~ p.nombre ~ ' ' ~ (p.categoria or ''))|lower }}" data-cat="{{ p.categoria_id or '' }}">

@@ -8,7 +8,7 @@
 <section class="card">
   <h2>Resumen de la venta</h2>
   <div class="table-wrap"><table class="stack compacta">
-    <thead><tr><th>Producto</th><th class="r">Cantidad</th><th>Unidad de venta</th><th class="r">Precio</th><th class="r">Subtotal</th></tr></thead>
+    <thead><tr><th>Producto</th><th class="r">Cantidad</th><th>Unidad de venta</th><th class="r">Precio sin IVA</th><th class="r">Subtotal sin IVA</th></tr></thead>
     <tbody>{% for l in r.lineas %}
       <tr class="{{ 'modificado' if l.modificado }}">
         <td data-label="Producto"><div class="linea-prod">
@@ -42,6 +42,7 @@
     <div class="total-box">
       <div><span>Subtotal</span><b>{{ r.subtotal|num }}</b></div>
       {% if r.descuento > 0 %}<div><span>Descuento ({{ r.descuento_porcentaje }}%)</span><b>- {{ r.descuento|money(r.moneda) }}</b></div>{% endif %}
+      <div><span>IVA ({{ r.iva_porcentaje }}%)</span><b>{{ r.iva|money(r.moneda) }}</b></div>
       <div class="grande"><span>Total</span><b>{{ r.total|money(r.moneda) }}</b></div>
     </div>
   </section>
@@ -49,11 +50,11 @@
 
 <section class="card">
   {% if hay_exceso %}<p class="neg">Hay productos agotados o sin existencias suficientes. Vuelve al carrito, quita o ajusta esos productos y elige otro para continuar con la compra.</p>{% endif %}
-  <p class="hint">{% if cred %}Es una venta a crédito: se envía como <b>solicitud</b> al administrador y el stock se descuenta cuando la apruebe.{% elif r.auto %}Es una venta de contado: se registra, se cobra y descuenta el stock en el acto.{% else %}Se enviará al administrador para su aprobación.{% endif %}</p>
+  <p class="hint">{% if cred %}{% if g.user.rol == 'admin' %}Es una venta a crédito: se registra como <b>pendiente</b> y el stock se descuenta al aprobarla.{% else %}Es una venta a crédito: se envía como <b>solicitud</b> al administrador y el stock se descuenta cuando la apruebe.{% endif %}{% elif r.auto %}Es una venta de contado: se registra, se cobra y descuenta el stock en el acto.{% else %}{% if g.user.rol == 'admin' %}Esta venta de contado quedará pendiente según la configuración de aprobación.{% else %}Se enviará al administrador para su aprobación.{% endif %}{% endif %}</p>
   <form method="post" class="actions">
     {{ csrf_field() }}
     <a class="btn" href="{{ url_for('ventas.carrito') }}">← Volver al carrito</a>
-    <button class="btn primary lg" {{ 'disabled' if hay_exceso }}>{{ 'Generar venta' if r.auto else 'Enviar solicitud' }}</button>
+    <button class="btn primary lg" {{ 'disabled' if hay_exceso }}>{{ 'Registrar venta' if g.user.rol == 'admin' else ('Generar venta' if r.auto else 'Enviar solicitud') }}</button>
   </form>
 </section>
 {% endblock %}

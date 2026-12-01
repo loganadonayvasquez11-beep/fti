@@ -1,4 +1,3 @@
-"""Cálculos de ventas, cobros y rankings para los KPI mensuales."""
 import re
 import unicodedata
 from collections import defaultdict
@@ -62,7 +61,6 @@ def _tokens(texto):
 
 
 def identificar_color(nombre, codigo):
-    """Infere el color del nombre; usa el código solo si el nombre no lo indica."""
     for token in _tokens(nombre):
         if token in _COLOR_NOMBRES:
             return _COLOR_NOMBRES[token]
@@ -105,7 +103,6 @@ def _estrella(filas, campo, nombre_campo="nombre"):
 
 
 def resumen_kpis_por_mes(anio):
-    """Resume ventas y cobros por mes para la vista anual del KPI."""
     ventas = query(
         """SELECT substr(fecha, 1, 7) AS periodo, COUNT(*) AS cantidad,
                   COALESCE(SUM(total_usd), 0) AS vendido_usd
@@ -153,7 +150,6 @@ def resumen_kpis_por_mes(anio):
 
 
 def resumen_kpis_mensuales(desde, hasta):
-    """Devuelve cifras de ventas aprobadas y dinero recibido en el rango indicado."""
     productos = {}
     for fila in query("SELECT id, codigo, nombre FROM productos ORDER BY codigo"):
         color = identificar_color(fila["nombre"], fila["codigo"])

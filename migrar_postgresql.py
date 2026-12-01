@@ -1,4 +1,3 @@
-"""Copia una base SQLite existente a un PostgreSQL vacío sin modificar SQLite."""
 import os
 import sqlite3
 
@@ -53,7 +52,6 @@ def _crear_esquema_postgresql(connection):
 
 
 def migrate_sqlite_to_postgresql(source_path, target):
-    """Migra todas las tablas de aplicación dentro de una transacción PostgreSQL."""
     source_path = os.path.abspath(source_path)
     if not os.path.isfile(source_path):
         raise FileNotFoundError(f"No existe la base SQLite: {source_path}")

@@ -1,4 +1,3 @@
-"""Generación de documentos en PDF (ReportLab): nota de venta, recibo de abono y estado de cuenta."""
 import os
 from copy import deepcopy
 from io import BytesIO
@@ -23,7 +22,6 @@ ESCALA_IMPRESION = 1.04
 
 
 class CanvasEscalaImpresion(ReportLabCanvas):
-    """Amplía el contenido un 4% y lo centra sin cambiar el tamaño de papel."""
 
     def showPage(self):
         ancho, alto = self._pagesize
@@ -52,13 +50,11 @@ ESTILO = {
 
 
 def _p(texto, estilo="normal"):
-    """Párrafo ReportLab con el estilo indicado (escapa caracteres especiales)."""
     texto = str(texto).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
     return Paragraph(texto, ESTILO[estilo])
 
 
 def _encabezado(titulo, numero):
-    """Bloque superior con logo y datos de la empresa a la izquierda."""
     logo_path = os.path.join(
         os.path.dirname(os.path.abspath(__file__)),
         "static",
@@ -116,9 +112,7 @@ def _encabezado(titulo, numero):
     return encabezado
 
 
-# MODIFICA ESTA FUNCIÓN COMPLETA:
 def _encabezado_nota(titulo, numero):
-    """Encabezado corporativo con logo y título dinámico."""
     logo_path = os.path.join(
         os.path.dirname(os.path.abspath(__file__)),
         "static",
@@ -167,7 +161,6 @@ def _encabezado_nota(titulo, numero):
         fontName="Helvetica-Bold",
     )
 
-    # AQUÍ SE USA EL TÍTULO QUE LE PASES POR PARÁMETRO:
     derecha = Table([
         [Paragraph(titulo, estilo_titulo_derecha)],
         [_p(f"Número: {numero}" if numero else "", "der")],
@@ -199,7 +192,6 @@ def _encabezado_nota(titulo, numero):
 
 
 def _tabla(datos, anchos, alinear_der=(), cabecera=True):
-    """Tabla con cabecera azul y filas con líneas suaves."""
     t = Table(datos, colWidths=anchos, repeatRows=1 if cabecera else 0, hAlign="CENTER")
     estilo = [
         ("FONTSIZE", (0, 0), (-1, -1), 8.5),
@@ -231,7 +223,6 @@ def _ajustar_anchos_tabla(flowable, factor):
 
 
 class _EscalaFlowable(Flowable):
-    """Escala el contenido y deja que ReportLab vuelva a ajustar el flujo y las páginas."""
 
     def __init__(self, elemento, escala, preparado=False):
         super().__init__()
@@ -267,13 +258,11 @@ class _EscalaFlowable(Flowable):
 
 
 def escalar_flujos(elementos, escala=100):
-    """Devuelve un flujo proporcional para que ReportLab repagine el contenido."""
     factor = max(25, min(200, int(escala))) / 100
     return [_EscalaFlowable(elemento, factor) for elemento in elementos]
 
 
 def _construir(elementos, escala=100):
-    """Arma el PDF en memoria, recalculando el flujo al tamaño solicitado."""
     buf = BytesIO()
     doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=10 * mm, rightMargin=10 * mm,
                             topMargin=14 * mm, bottomMargin=14 * mm)
@@ -282,11 +271,7 @@ def _construir(elementos, escala=100):
 
 
 def _firmas(desplazar_cliente=0):
-    """Líneas de firma al pie del documento.
-
-    desplazar_cliente (en mm) mueve la firma del cliente hacia la derecha."""
     if desplazar_cliente:
-        # Las líneas quedan igual; el texto de abajo se centra respecto al ancho de su línea.
         linea = "_______________________"
         ancho_linea = stringWidth(linea, "Helvetica-Bold", 9)
         pad_der = 70 * mm - 6 - ancho_linea
@@ -308,9 +293,7 @@ def _firmas(desplazar_cliente=0):
     return t
 
 
-# ============================================================ nota de venta
 def nota_venta(venta_id, escala=100):
-    """PDF de una venta: datos del cliente, detalle, totales y condiciones de pago."""
     v = query(
         """SELECT v.*, c.nombre AS cliente, c.documento, c.telefono, c.direccion, u.nombre AS vendedor
              FROM ventas v JOIN clientes c ON c.id = v.cliente_id JOIN usuarios u ON u.id = v.vendedor_id
@@ -325,8 +308,7 @@ def nota_venta(venta_id, escala=100):
 
 
 def _pdf_venta(v, det, deuda=None, titulo="NOTA DE ENTREGA", numero=None, es_presupuesto=False, escala=100):
-    """Renderiza la nota o presupuesto con el mismo formato y datos del comprador."""
-    m = "USD"   # todo se factura en dólares
+    m = "USD"
     el = [_encabezado_nota(titulo, numero if numero is not None else v["numero"]), Spacer(1, 10)]
 
     info = [
@@ -353,7 +335,7 @@ def _pdf_venta(v, det, deuda=None, titulo="NOTA DE ENTREGA", numero=None, es_pre
     ]))
     el += [ti, Spacer(1, 10)]
 
-    filas = [["Código", "Producto", "Cant.", f"Precio ({m})", f"Subtotal ({m})"]]
+    filas = [["Código", "Producto", "Cant.", f"Precio sin IVA ({m})", f"Subtotal sin IVA ({m})"]]
     for d in det:
         filas.append([d["codigo"], _p(d["nombre"]), fmt_qty(d["cantidad"]),
                       fmt_num(d["precio_unit"]), fmt_num(d["subtotal"])])
@@ -372,9 +354,10 @@ def _pdf_venta(v, det, deuda=None, titulo="NOTA DE ENTREGA", numero=None, es_pre
             f"Descuento ({v['descuento_porcentaje']}%)",
             "- " + fmt_money(v["descuento"], m),
         ])
+    tot.append([f"IVA ({v['iva_porcentaje']}%)", fmt_money(v["iva"], m)])
     tot.append(["TOTAL", fmt_money(v["total"], m)])
     tt = Table(tot, colWidths=[45 * mm, 45 * mm], hAlign="RIGHT")
-    fila_total = 2 if v["descuento"] else 1
+    fila_total = len(tot) - 1
     tt.setStyle(TableStyle([
         ("FONTSIZE", (0, 0), (-1, -1), 9),
         ("FONTNAME", (0, 0), (-1, -1), "Helvetica-Bold"),
@@ -390,14 +373,12 @@ def _pdf_venta(v, det, deuda=None, titulo="NOTA DE ENTREGA", numero=None, es_pre
         ("FONTSIZE", (0, fila_total), (-1, fila_total), 12),
         ("TEXTCOLOR", (0, fila_total), (-1, fila_total), colors.black),
     ]))
-    # Fecha de vencimiento a la izquierda, al mismo nivel que Subtotal/TOTAL
     venc = ""
     if deuda and deuda["estado"] != "anulada":
         venc = _p(f"Fecha de vencimiento: {fmt_fecha(deuda['vencimiento'])}", "vencimiento")
 
-    # Centra verticalmente el texto de vencimiento sobre la línea roja de la tabla de totales
     tt.wrap(90 * mm, 0)
-    y_linea = sum(tt._rowHeights[:fila_total])          # distancia desde el tope hasta la línea roja
+    y_linea = sum(tt._rowHeights[:fila_total])
     pad_venc = max(y_linea - ESTILO["vencimiento"].leading / 2, 0) + 2
 
     fila_totales = Table([[venc, tt]], colWidths=[100 * mm, 90 * mm], hAlign="CENTER")
@@ -419,7 +400,6 @@ def _pdf_venta(v, det, deuda=None, titulo="NOTA DE ENTREGA", numero=None, es_pre
 
 
 def presupuesto(datos, vendedor, escala=100):
-    """Genera un presupuesto completo en memoria sin crear una venta."""
     cliente = datos["cliente"]
     v = {
         "id": 0, "numero": "", "estado": "presupuesto", "fecha": ahora(),
@@ -429,6 +409,7 @@ def presupuesto(datos, vendedor, escala=100):
         "cuota_inicial": datos["cuota_inicial"], "metodo_pago": datos["metodo_pago"],
         "subtotal": datos["subtotal"], "descuento": datos["descuento"],
         "descuento_porcentaje": datos["descuento_porcentaje"],
+        "iva": datos["iva"], "iva_porcentaje": datos["iva_porcentaje"],
         "total": datos["total"], "moneda": datos["moneda"], "nota": datos["nota"],
         "motivo": "",
     }
@@ -442,10 +423,7 @@ def presupuesto(datos, vendedor, escala=100):
     ]
     return _pdf_venta(v, detalles, titulo="PRESUPUESTO", numero="", es_presupuesto=True, escala=escala)
 
-# ========================================================== recibo de abono
-# ========================================================== recibo de abono
 def recibo_abono(abono_id, escala=100):
-    """PDF de un abono: monto pagado, equivalencias y saldo restante de la deuda."""
     a = query(
         """SELECT a.*, d.concepto, d.monto_usd AS deuda_total, d.cliente_id, c.nombre AS cliente,
                   c.documento, u.nombre AS vendedor, r.nombre AS recibido_por
@@ -456,13 +434,12 @@ def recibo_abono(abono_id, escala=100):
     if a is None:
         return None
     saldo = query("SELECT saldo_usd FROM v_deudas WHERE id = ?", (a["deuda_id"],), one=True)["saldo_usd"]
-    
-    # Se usa el encabezado corporativo con el logo y el título RECIBO DE PAGO
+
     el = [_encabezado_nota("RECIBO DE PAGO", f"R-{abono_id:06d}"), Spacer(1, 10)]
-    
+
     if a["anulado"]:
         el += [_p("*** ESTE ABONO FUE ANULADO ***", "empresa"), Spacer(1, 6)]
-        
+
     filas = [
         ["Fecha", fmt_fechahora(a["fecha"])],
         ["Cliente", f"{a['cliente']}  ({a['documento'] or 'sin documento'})"],
@@ -481,10 +458,7 @@ def recibo_abono(abono_id, escala=100):
     return _construir(el, escala)
 
 
-# =========================================================== estado de cuenta
-# =========================================================== estado de cuenta
 def estado_cuenta(cliente_id, escala=100, vendedor_id=None):
-    """Genera el estado de cuenta del cliente, opcionalmente limitado a un vendedor."""
     c = query("SELECT c.*, u.nombre AS vendedor FROM clientes c JOIN usuarios u ON u.id = c.vendedor_id WHERE c.id = ?",
               (cliente_id,), one=True)
     if c is None:
@@ -495,7 +469,6 @@ def estado_cuenta(cliente_id, escala=100, vendedor_id=None):
         f"""SELECT * FROM v_deudas WHERE cliente_id = ? AND estado IN ('activa','pagada')
              {filtro_vendedor} ORDER BY fecha""", args)
 
-    # Obtener la última fecha de vencimiento de compra (activa o pagada)
     ultima_venc = query(
         f"""SELECT MAX(vencimiento) AS ultima FROM v_deudas
              WHERE cliente_id = ? AND estado IN ('activa','pagada'){filtro_vendedor}""",
@@ -503,7 +476,6 @@ def estado_cuenta(cliente_id, escala=100, vendedor_id=None):
     )
     fec_str = fmt_fecha(ultima_venc["ultima"]) if ultima_venc and ultima_venc["ultima"] else "—"
 
-    # Encabezado corporativo con logo y mismo orden de campos
     el = [_encabezado_nota("ESTADO DE CUENTA", f"#{cliente_id}"), Spacer(1, 10)]
 
     info = [
@@ -537,11 +509,7 @@ def estado_cuenta(cliente_id, escala=100, vendedor_id=None):
     return _construir(el, escala)
 
 
-# ============================================================ lista de mercancía
 def lista_mercancia(productos, escala=100):
-    """PDF en lista de la mercancía: código, producto, categoría, unidad y precio al mayor.
-
-    A propósito NO incluye precios ni cantidades en stock."""
     datos = [["Código", "Producto", "Categoría", "Unidad", "Precio mayor"]]
     for p in productos:
         datos.append([_p(p["codigo"]), _p(p["nombre"]), _p(p["categoria"] or "—"), _p(p["unidad"]),

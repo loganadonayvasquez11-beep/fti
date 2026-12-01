@@ -1,4 +1,3 @@
-"""Clientes: cada vendedor administra su cartera; el admin ve y edita todas."""
 import re
 
 from flask import Blueprint, abort, g, redirect, render_template, request, url_for
@@ -13,7 +12,6 @@ bp = Blueprint("clientes", __name__, url_prefix="/clientes")
 
 
 def _cliente_o_404(cliente_id):
-    """Devuelve el cliente si el usuario puede verlo (admin: todos; vendedor: los suyos)."""
     c = query(
         "SELECT c.*, u.nombre AS vendedor_nombre FROM clientes c JOIN usuarios u ON u.id = c.vendedor_id WHERE c.id = ?",
         (cliente_id,), one=True)
@@ -25,7 +23,6 @@ def _cliente_o_404(cliente_id):
 @bp.route("/")
 @login_required
 def lista():
-    """Lista de clientes con su deuda actual. Filtros: búsqueda y (admin) vendedor."""
     q = request.args.get("q", "").strip()
     vendedor = to_int(request.args.get("vendedor"))
     filtro_deuda_vendedor = "" if g.user["rol"] == "admin" else " AND d.vendedor_id = ?"
@@ -47,7 +44,6 @@ def lista():
 
 
 def _leer_form(f):
-    """Lee datos de identidad del cliente. El pago se decide en cada venta, no aquí."""
     nombre = f.get("nombre", "").strip()
     if not nombre:
         return None, "El nombre del cliente es obligatorio."
@@ -61,10 +57,7 @@ def _leer_form(f):
         "nombre": nombre,
         "documento": f"{tipo_documento}-{numero_documento}" if numero_documento else "",
         "telefono": f.get("telefono", "").strip(), "direccion": f.get("direccion", "").strip(),
-        # Compatibilidad con el esquema existente: los campos históricos ya no gobiernan ventas.
         "tipo_pago": "contado", "limite": 0,
-        # Plazo de crédito fijo del cliente: solo lo lee/cambia el admin (0 = automático por monto).
-        # Para un vendedor queda en None y no se toca el valor guardado.
         "dias_credito": max(to_int(f.get("dias_credito")), 0) if g.user["rol"] == "admin" else None,
     }, None
 
@@ -72,7 +65,6 @@ def _leer_form(f):
 @bp.route("/nuevo", methods=["GET", "POST"])
 @login_required
 def nuevo():
-    """Crea un cliente. El vendedor lo agrega a su cartera; el admin elige el vendedor."""
     vendedores = query("SELECT id, nombre FROM usuarios WHERE rol='vendedor' AND activo=1 ORDER BY nombre")
     if request.method == "POST":
         datos, error = _leer_form(request.form)
@@ -103,7 +95,6 @@ def nuevo():
 @bp.route("/<int:cliente_id>")
 @login_required
 def detalle(cliente_id):
-    """Ficha del cliente: datos, deudas, ventas recientes y botón de estado de cuenta."""
     c = _cliente_o_404(cliente_id)
     sql_deudas = "SELECT * FROM v_deudas WHERE cliente_id = ? AND estado != 'anulada'"
     args_deudas = [cliente_id]
@@ -149,7 +140,6 @@ def detalle(cliente_id):
 @bp.route("/<int:cliente_id>/editar", methods=["GET", "POST"])
 @login_required
 def editar(cliente_id):
-    """Edita los datos del cliente. Solo el admin puede reasignarlo a otro vendedor."""
     c = _cliente_o_404(cliente_id)
     vendedores = query("SELECT id, nombre FROM usuarios WHERE rol='vendedor' AND activo=1 ORDER BY nombre")
     if request.method == "POST":
@@ -163,7 +153,6 @@ def editar(cliente_id):
         vendedor_id = c["vendedor_id"]
         if g.user["rol"] == "admin" and to_int(request.form.get("vendedor_id")):
             vendedor_id = to_int(request.form.get("vendedor_id"))
-        # Un vendedor no puede alterar el plazo de crédito: se conserva el que ya tenía el cliente.
         dias = datos["dias_credito"] if datos["dias_credito"] is not None else c["dias_credito"]
         with db:
             db.execute(
@@ -194,7 +183,6 @@ COLORES_CLIENTE = ("verde", "amarillo", "rojo")
 @bp.route("/<int:cliente_id>/color", methods=["POST"])
 @roles_required("admin")
 def color(cliente_id):
-    """Solo el admin marca al cliente como verde, amarillo o rojo (o le quita la marca)."""
     c = _cliente_o_404(cliente_id)
     nuevo = request.form.get("color", "")
     if nuevo not in COLORES_CLIENTE + ("",):
@@ -210,7 +198,6 @@ def color(cliente_id):
 @bp.route("/<int:cliente_id>/estado-cuenta.pdf")
 @login_required
 def estado_cuenta_pdf(cliente_id):
-    """Descarga el estado de cuenta del cliente en PDF."""
     c = _cliente_o_404(cliente_id)
     nombre = nombre_pdf_cliente(c["nombre"], "Estado de cuenta")
     vendedor_id = g.user["id"] if g.user["rol"] == "vendedor" else None
@@ -220,7 +207,6 @@ def estado_cuenta_pdf(cliente_id):
 @bp.route("/<int:cliente_id>/desactivar", methods=["POST"])
 @login_required
 def desactivar(cliente_id):
-    """Oculta al cliente de la cartera (no se borra para conservar el historial). Con deuda viva no se permite."""
     c = _cliente_o_404(cliente_id)
     if saldo_cliente_usd(cliente_id) > 0.005:
         aviso("No puedes quitar un cliente que todavía tiene deuda.", "error")

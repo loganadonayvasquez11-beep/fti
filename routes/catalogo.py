@@ -1,8 +1,3 @@
-"""Catálogo y almacén central: productos, categorías y movimientos de stock.
-
-Solo el admin crea y edita productos, precios y stock; vendedores especiales pueden descargar la lista
-de mercancía. Cada cambio de precio queda en una lista temporal de 48 horas.
-"""
 from flask import Blueprint, current_app, g, redirect, render_template, request, url_for
 
 import pdf
@@ -22,13 +17,11 @@ bp = Blueprint("catalogo", __name__)
 @bp.route("/productos")
 @login_required
 def productos():
-    """Lista de productos con filtros por texto, categoría y stock bajo."""
     q = request.args.get("q", "").strip()
     cat = to_int(request.args.get("categoria"))
     bajo = request.args.get("bajo") == "1"
     ver_inactivos = request.args.get("inactivos") == "1" and g.user["rol"] == "admin"
     defecto = stock_alerta_defecto()
-    # minimo_ef = mínimo propio del producto o, si no tiene, la alerta general de Configuración
     sql = """SELECT p.*, c.nombre AS categoria, COALESCE(NULLIF(p.stock_minimo, 0), ?) AS minimo_ef
                FROM productos p LEFT JOIN categorias c ON c.id = p.categoria_id WHERE 1=1"""
     args = [defecto]
@@ -53,9 +46,6 @@ def productos():
 @bp.route("/productos/lista.pdf")
 @especial_o_admin_required
 def productos_pdf():
-    """PDF en lista con toda la mercancía activa: SIN precios ni cantidades en stock.
-
-    Lo pueden descargar el admin y los vendedores especiales."""
     filas = query("""SELECT p.codigo, p.nombre, p.unidad, c.nombre AS categoria, p.precio_mayor_usd
                        FROM productos p LEFT JOIN categorias c ON c.id = p.categoria_id
                       WHERE p.activo = 1 ORDER BY c.nombre IS NULL, c.nombre, p.nombre""")
@@ -64,7 +54,6 @@ def productos_pdf():
 
 
 def _leer_producto(f):
-    """Valida el formulario de producto. Devuelve (datos, error)."""
     codigo, nombre = f.get("codigo", "").strip().upper(), f.get("nombre", "").strip()
     minimo_texto = f.get("stock_minimo", "").strip()
     if not codigo:
@@ -93,13 +82,11 @@ def _leer_producto(f):
 
 
 def _codigo_repetido(db, codigo, excluir_id=None):
-    """True si otro producto ya usa ese código (el código lo escribe el usuario, debe ser único)."""
     fila = db.execute("SELECT id FROM productos WHERE codigo = ?", (codigo,)).fetchone()
     return bool(fila) and fila["id"] != excluir_id
 
 
 def _quitar_imagen_archivo(ruta):
-    """Elimina el archivo físico de una imagen si existe."""
     if not ruta:
         return
     destino = Path(current_app.static_folder) / ruta
@@ -110,7 +97,6 @@ def _quitar_imagen_archivo(ruta):
 
 
 def _guardar_imagen(archivo, imagen_actual=None):
-    """Guarda imágenes de producto con nombre aleatorio y extensiones permitidas."""
     if not archivo or not archivo.filename:
         return imagen_actual, None
     ext = Path(archivo.filename).suffix.lower()
@@ -126,14 +112,11 @@ def _guardar_imagen(archivo, imagen_actual=None):
 @bp.route("/productos/nuevo", methods=["GET", "POST"])
 @roles_required("admin")
 def producto_nuevo():
-    """Crea un producto en el almacén central (con stock inicial opcional).
-
-    Solo puede hacerlo el administrador."""
     cats = query("SELECT * FROM categorias WHERE activo=1 ORDER BY nombre")
     if request.method == "POST":
         d, error = _leer_producto(request.form)
         if d and g.user["rol"] != "admin":
-            d["minimo"] = 0   # la alerta mínima de stock es cosa del admin: el especial deja la general
+            d["minimo"] = 0
         db = get_db()
         if not error and _codigo_repetido(db, d["codigo"]):
             error = f"El código {d['codigo']} ya está asignado a otro producto."
@@ -161,17 +144,12 @@ def producto_nuevo():
 @bp.route("/productos/<int:pid>/editar", methods=["GET", "POST"])
 @roles_required("admin")
 def producto_editar(pid):
-    """Edita datos y precios de un producto (el stock solo cambia con movimientos).
-
-    Solo puede hacerlo el administrador. Los precios quedan iguales en todo el sistema y, si cambian,
-    el producto entra 48 horas en la lista de "precios actualizados"."""
     p = query("SELECT * FROM productos WHERE id = ?", (pid,), one=True)
     if p is None:
         return redirect(url_for("catalogo.productos"))
     cats = query("SELECT * FROM categorias WHERE activo=1 ORDER BY nombre")
     if request.method == "POST":
         d, error = _leer_producto(request.form)
-        # El código es manual y editable (las ventas y los movimientos se enlazan por id, no por código); debe seguir siendo único.
         if not error and _codigo_repetido(get_db(), d["codigo"], pid):
             error = f"El código {d['codigo']} ya está asignado a otro producto."
         if request.files.get("imagen") and request.files["imagen"].filename:
@@ -189,14 +167,12 @@ def producto_editar(pid):
             return render_template("productos/form.html", p=request.form, categorias=cats, nuevo=False, pid=pid)
         db = get_db()
         es_admin_ = g.user["rol"] == "admin"
-        # Solo el admin cambia la alerta mínima y activa/desactiva; el especial conserva lo que ya había.
         minimo = d["minimo"] if es_admin_ else p["stock_minimo"]
         activo = (1 if request.form.get("activo") else 0) if es_admin_ else p["activo"]
         db.execute(
             """UPDATE productos SET codigo=?, nombre=?, imagen=?, categoria_id=?, unidad=?,
                precio_mayor_usd=?, stock_minimo=?, activo=? WHERE id=?""",
             (d["codigo"], d["nombre"], imagen, d["categoria_id"], d["unidad"], d["mayor"], minimo, activo, pid))
-        # Si cambió algún precio, se anota para la lista temporal de 48 horas.
         cambio = registrar_cambio_precio(db, pid, g.user["id"], p["precio_mayor_usd"], d["mayor"])
         db.commit()
         if request.files.get("imagen") and request.files["imagen"].filename and p["imagen"] and p["imagen"] != imagen:
@@ -213,7 +189,6 @@ def producto_editar(pid):
 @bp.route("/categorias", methods=["GET", "POST"])
 @roles_required("admin")
 def categorias():
-    """Lista y crea categorías del catálogo (solo nombre; el código lo escribe el admin en cada producto)."""
     if request.method == "POST":
         nombre = request.form.get("nombre", "").strip()
         if not nombre:
@@ -235,7 +210,6 @@ def categorias():
 @bp.route("/categorias/<int:cid>/estado", methods=["POST"])
 @roles_required("admin")
 def categoria_estado(cid):
-    """Activa o desactiva una categoría."""
     db = get_db()
     db.execute("UPDATE categorias SET activo = 1 - activo WHERE id = ?", (cid,))
     db.commit()
@@ -246,7 +220,6 @@ def categoria_estado(cid):
 @bp.route("/inventario/movimiento", methods=["GET", "POST"])
 @roles_required("admin")
 def movimiento():
-    """Registra una entrada de mercancía, una merma o un ajuste por conteo físico."""
     prods = query("SELECT id, codigo, nombre, stock, unidad FROM productos WHERE activo=1 ORDER BY nombre")
     if request.method == "POST":
         try:
@@ -263,7 +236,6 @@ def movimiento():
 @bp.route("/productos/<int:pid>/eliminar", methods=["POST"])
 @roles_required("admin")
 def producto_eliminar(pid):
-    """Permite al admin retirar un producto sin romper ventas ni movimientos históricos."""
     p = query("SELECT * FROM productos WHERE id=?", (pid,), one=True)
     if not p:
         aviso("Producto no encontrado.", "error")

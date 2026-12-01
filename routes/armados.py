@@ -1,9 +1,3 @@
-"""Pedidos para armar.
-
-El admin, al aprobar una venta (o después, si fue de contado), decide qué vendedor ESPECIAL arma el pedido,
-o elige "cualquiera" para que llegue a todos los especiales. El vendedor que aparece es el responsable actual
-de la venta; el pedido sigue asociado a la venta original.
-"""
 from flask import Blueprint, abort, g, redirect, render_template, request, url_for
 
 import services
@@ -14,7 +8,6 @@ bp = Blueprint("armados", __name__, url_prefix="/armados")
 
 
 def _lista_armados(donde, args):
-    """Armados con datos de la venta y de las personas implicadas; cada uno trae sus productos."""
     filas = query(
         f"""SELECT a.*, v.numero, v.tipo_pago, v.fecha AS venta_fecha, v.vendedor_id, uv.nombre AS vendedor, c.nombre AS cliente,
                    ua.nombre AS asignado_nombre, ub.nombre AS armador_nombre
@@ -28,10 +21,6 @@ def _lista_armados(donde, args):
 @bp.route("/")
 @login_required
 def lista():
-    """Bandeja de pedidos para armar.
-
-    Vendedor especial: los que le asignaron + los de "cualquiera" + los que ya armó.
-    Admin: todos, más las ventas aprobadas que aún no tienen a nadie asignado. Vendedor normal: no aplica (403)."""
     if g.user["rol"] == "admin":
         estado = request.args.get("estado", "pendiente")
         esperando_salida = request.args.get("esperando_salida") == "1"
@@ -65,7 +54,6 @@ def lista():
 @bp.route("/asignar/<int:venta_id>", methods=["POST"])
 @especial_o_admin_required
 def asignar(venta_id):
-    """El admin o vendedor especial asigna (o reasigna) quién arma una venta aprobada."""
     try:
         services.asignar_armado(venta_id, request.form.get("armador", ""), g.user["id"])
         aviso("Pedido enviado a armar.")
@@ -79,7 +67,6 @@ def asignar(venta_id):
 @bp.route("/<int:armado_id>/confirmar", methods=["POST"])
 @login_required
 def confirmar(armado_id):
-    """El vendedor especial confirma que armó el pedido. El primero en confirmar se queda con él."""
     if not es_especial():
         abort(403)
     try:
@@ -93,7 +80,6 @@ def confirmar(armado_id):
 @bp.route("/<int:armado_id>/salida", methods=["POST"])
 @especial_o_admin_required
 def salida(armado_id):
-    """El admin o un vendedor especial elige cuándo sale un pedido ya armado."""
     try:
         services.programar_salida(armado_id, request.form.get("fecha_salida", ""), g.user["id"])
         aviso("Fecha de salida guardada. El crédito y su vencimiento se calcularon desde esa fecha.")

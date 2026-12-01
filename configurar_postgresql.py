@@ -1,4 +1,3 @@
-"""Crea la base PostgreSQL local y migra SQLite sin exponer contraseñas."""
 import argparse
 import getpass
 import os

@@ -1,4 +1,4 @@
-/* Keep monetary number fields numeric while editing; the server validates them again. */
+
 (() => {
   const sanitizeDecimal = value => {
     const cleaned = value.replace(/[^0-9,\.]/g, '').replace(',', '.');

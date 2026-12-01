@@ -1,11 +1,11 @@
 {% extends 'base.html' %}
-{% block titulo %}{{ 'Nuevo presupuesto · Carrito y cliente' if g.user.rol == 'admin' else 'Nueva venta · Carrito y cliente' }}{% endblock %}
+{% block titulo %}Nueva venta · Carrito y cliente{% endblock %}
 {% block contenido %}
 {% include 'ventas/_pasos.html' %}
 {% set especial = g.user.tipo_vendedor == 'especial' %}
 {% set pago = b.get('tipo_pago', 'credito') if b.get('_tipo_pago_elegido') else 'credito' %}
 {% set agotados = lineas|selectattr('0.stock', 'le', 0)|list %}
-{% if g.user.rol == 'admin' %}<section class="card hint"><b>Modo administrador:</b> este carrito solo puede guardarse como presupuesto; no registra una venta.</section>{% endif %}
+{% if g.user.rol == 'admin' %}<section class="card hint"><b>Modo administrador:</b> puedes continuar con la venta o guardar un presupuesto.</section>{% endif %}
 {% if presupuesto_origen %}<section class="card hint"><b>Convirtiendo el presupuesto #{{ presupuesto_origen }}.</b> Revisa o cambia el cliente, productos y condiciones de pago antes de continuar. La venta solo se crea cuando la confirmes.</section>{% endif %}
 {% if agotados %}<section class="card aviso-agotado"><b class="neg">Hay productos agotados en tu carrito:</b>
   <ul>{% for p, cant in agotados %}<li><b>{{ p.nombre }}</b> — no hay más. Quítalo (✕) y elige otro producto para continuar con la compra.</li>{% endfor %}</ul></section>{% endif %}
@@ -13,9 +13,9 @@
   {{ csrf_field() }}
 
   <section class="card form">
-    <h2>{{ 'Presupuesto a preparar' if g.user.rol == 'admin' else 'Tu carrito' }}</h2>
+    <h2>Tu carrito</h2>
     <div class="table-wrap"><table class="stack lineas compacta">
-      <thead><tr><th>Producto</th><th>Cantidad</th><th>Unidad de venta</th><th>Precio unitario</th><th class="r">Subtotal</th><th></th></tr></thead>
+      <thead><tr><th>Producto</th><th>Cantidad</th><th>Unidad de venta</th><th>Precio unitario sin IVA</th><th class="r">Subtotal sin IVA</th><th></th></tr></thead>
       <tbody>
       {% for p, cant in lineas %}
         {% set escrito = (b.get('precios') or {}).get(p.id|string) %}
@@ -50,6 +50,8 @@
   <section class="card form">
     <h2>Cliente y condiciones</h2>
     <div class="cols">
+      <label for="buscar-cliente">Buscar cliente por nombre</label>
+      <input type="search" id="buscar-cliente" placeholder="Escribe el nombre del cliente..." autocomplete="off">
       <label>Cliente <small class="muted">{{ '(necesario para el presupuesto)' if g.user.rol == 'admin' else '(necesario para la venta o el presupuesto)' }}</small>
         <select name="cliente_id" id="cliente" required>
           <option value="">— {{ 'Elegir cliente' if g.user.rol == 'admin' else 'Elegir de mi cartera' }} —</option>
@@ -59,7 +61,7 @@
         </select>
         <a class="mini-link" href="{{ url_for('clientes.nuevo', volver_a_venta=1) }}">+ Agregar cliente nuevo</a>
       </label>
-      <div><span class="muted">Precio aplicado</span><b>Al mayor</b></div>
+      <div><span class="muted">Precio aplicado</span><b>Al mayor, antes de IVA</b></div>
       <fieldset class="seg">
         <legend>Forma de pago</legend>
         <label class="radio"><input type="radio" name="tipo_pago" value="contado" {{ 'checked' if pago == 'contado' }}> Contado</label>
@@ -77,24 +79,26 @@
       <label><span>Descuento (%)</span><input type="number" min="0" max="100" step="1" name="descuento_porcentaje" id="descuento" value="{{ b.get('descuento_porcentaje', '0') }}"><small class="muted">Solo números enteros, de 0 a 100.</small></label>
       <label>Nota (opcional)<input name="nota" value="{{ b.get('nota', '') }}"></label>
     </div>
-    <p class="hint" id="aviso-credito">{% if g.user.rol == 'admin' %}El crédito es solo una condición estimada del presupuesto; no registra una venta ni una deuda.{% else %}Las ventas a crédito quedan <b>pendientes</b>: el stock se descuenta cuando el administrador las aprueba.{% endif %}</p>
+    <p class="hint" id="aviso-credito">{% if g.user.rol == 'admin' %}Las ventas a crédito quedan <b>pendientes</b> hasta la aprobación; las ventas de contado pueden cobrarse y descontar stock inmediatamente según la configuración.{% else %}Las ventas a crédito quedan <b>pendientes</b>: el stock se descuenta cuando el administrador las aprueba.{% endif %}</p>
   </section>
 
   <section class="card form totales">
     <div class="total-box">
       <div><span>Subtotal</span><b id="t-sub">0,00</b></div>
       <div><span>Descuento (<span id="t-descuento-porcentaje">0</span>%)</span><b id="t-descuento">0,00</b></div>
+      <div><span>IVA (16%)</span><b id="t-iva">0,00</b></div>
       <div class="grande"><span>Total</span><b id="t-total">0,00</b></div>
     </div>
     <div class="actions">
-      {% if g.user.rol != 'admin' %}<button class="btn primary lg" id="continuar" name="accion" value="venta" {{ 'disabled' if agotados }}>Continuar con la venta →</button>{% endif %}
+      <button class="btn primary lg" id="continuar" name="accion" value="venta" {{ 'disabled' if agotados }}>Continuar con la venta →</button>
       <button class="btn lg" name="accion" value="presupuesto">Generar presupuesto PDF</button>
     </div>
-    <p class="hint">{% if g.user.rol == 'admin' %}El presupuesto se guardará asociado al vendedor responsable del cliente. No registra una venta ni reserva o descuenta existencias.{% else %}El presupuesto incluye los datos del cliente seleccionado. Desde el editor del PDF podrás guardarlo para editarlo o convertirlo en venta más tarde; generarlo no registra una venta ni reserva o descuenta existencias.{% endif %}</p>
+    <p class="hint">El IVA del 16% se calcula sobre el subtotal después del descuento y se suma al total. {% if g.user.rol == 'admin' %}El presupuesto se guardará asociado al vendedor responsable del cliente. No registra una venta ni reserva o descuenta existencias.{% else %}El presupuesto incluye los datos del cliente seleccionado. Desde el editor del PDF podrás guardarlo para editarlo o convertirlo en venta más tarde; generarlo no registra una venta ni reserva o descuenta existencias.{% endif %}</p>
   </section>
 </form>
 {% endblock %}
 {% block scripts %}
 <script src="{{ url_for('static', filename='js/quantity-controls.js') }}"></script>
+<script src="{{ url_for('static', filename='js/cliente-search.js') }}"></script>
 <script src="{{ url_for('static', filename='js/venta.js') }}"></script>
 {% endblock %}

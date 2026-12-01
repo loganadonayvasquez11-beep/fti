@@ -42,12 +42,13 @@
         <td data-label="Producto">{{ l.codigo }} · <b>{{ l.nombre }}</b></td><td data-label="Cantidad" class="r">{{ l.cantidad|qty }}</td><td data-label="Unidad de venta">{{ l.unidad }}</td>
         <td data-label="Precio base" class="r">{{ l.precio_lista|num }}</td>
         <td data-label="Precio cobrado" class="r">{{ l.precio_unit|num }}{% if l.modificado %} <span class="badge warn" title="El vendedor cambió el precio base">modificado</span>{% endif %}</td>
-        <td data-label="Subtotal" class="r">{{ l.subtotal|num }}</td>
+        <td data-label="Subtotal sin IVA" class="r">{{ l.subtotal|num }}</td>
         {% if (g.user.rol == 'admin' or es_especial) and v.estado == 'pendiente' %}<td data-label="Stock actual" class="r {{ 'neg' if l.stock < l.cantidad }}">{{ l.stock|qty }}</td>{% endif %}</tr>
     {% endfor %}</tbody></table></div>
   <div class="total-box right">
     <div><span>Subtotal</span><b>{{ v.subtotal|money(v.moneda) }}</b></div>
     {% if v.descuento %}<div><span>Descuento ({{ v.descuento_porcentaje }}%)</span><b>- {{ v.descuento|money(v.moneda) }}</b></div>{% endif %}
+    <div><span>IVA ({{ v.iva_porcentaje }}%)</span><b>{{ v.iva|money(v.moneda) }}</b></div>
     <div class="grande"><span>Total</span><b>{{ v.total|money(v.moneda) }}</b></div>
   </div>
   {% if v.nota %}<p class="muted">Nota: {{ v.nota }}</p>{% endif %}

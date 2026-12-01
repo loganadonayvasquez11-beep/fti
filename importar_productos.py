@@ -1,8 +1,3 @@
-"""Agrega productos nuevos a una base SQLite o PostgreSQL.
-
-Uso: python importar_productos.py ruta/a/inventario.db
-     (PostgreSQL: configura DATABASE_URL y ejecuta python importar_productos.py)
-"""
 import json
 import os
 import shutil

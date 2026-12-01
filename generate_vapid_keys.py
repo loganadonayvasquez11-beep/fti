@@ -1,4 +1,3 @@
-"""Genera una clave VAPID para notificaciones Web Push."""
 import base64
 import os
 from pathlib import Path

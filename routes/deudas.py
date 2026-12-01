@@ -1,4 +1,3 @@
-"""Deudas y abonos. El vendedor cobra sobre sus deudores; el admin además puede poner, editar y quitar deudas."""
 from flask import Blueprint, abort, g, redirect, render_template, request, url_for
 
 import pdf
@@ -23,7 +22,6 @@ def _progreso_pago(deuda):
 
 
 def _deuda_o_404(deuda_id):
-    """Devuelve la deuda si el usuario puede verla (admin: todas; vendedor: las suyas)."""
     d = query("SELECT * FROM v_deudas WHERE id = ?", (deuda_id,), one=True)
     if d is None or (g.user["rol"] == "vendedor" and d["vendedor_id"] != g.user["id"]):
         abort(404)
@@ -33,7 +31,6 @@ def _deuda_o_404(deuda_id):
 @bp.route("/deudas")
 @login_required
 def lista():
-    """Lista de deudas con filtros: estado (activas, vencidas, pagadas, pendientes, anuladas), texto y vendedor."""
     estado = request.args.get("estado", "activas")
     q = request.args.get("q", "").strip()
     vendedor = to_int(request.args.get("vendedor"))
@@ -63,7 +60,6 @@ def lista():
 @bp.route("/deudas/<int:deuda_id>")
 @login_required
 def detalle(deuda_id):
-    """Detalle de una deuda con su historial de abonos y el formulario para abonar."""
     d = _deuda_o_404(deuda_id)
     espera_aprobacion = False
     espera_salida = False
@@ -89,7 +85,6 @@ def detalle(deuda_id):
 @bp.route("/deudas/<int:deuda_id>/abonar", methods=["POST"])
 @roles_required("admin")
 def abonar(deuda_id):
-    """Registra un abono (parcial o total) en dólares."""
     _deuda_o_404(deuda_id)
     f = request.form
     try:
@@ -106,7 +101,6 @@ def abonar(deuda_id):
 @bp.route("/abonos/<int:abono_id>/recibo.pdf")
 @login_required
 def recibo_pdf(abono_id):
-    """Recibo de pago en PDF."""
     a = query("""SELECT a.deuda_id, c.nombre AS cliente
                    FROM abonos a JOIN deudas d ON d.id=a.deuda_id
                    JOIN clientes c ON c.id=d.cliente_id
@@ -121,7 +115,6 @@ def recibo_pdf(abono_id):
 @bp.route("/abonos/<int:abono_id>/anular", methods=["POST"])
 @roles_required("admin")
 def anular_abono(abono_id):
-    """El admin anula un abono."""
     a = query("SELECT deuda_id FROM abonos WHERE id = ?", (abono_id,), one=True)
     if a is None:
         abort(404)
@@ -133,11 +126,9 @@ def anular_abono(abono_id):
     return redirect(url_for("deudas.detalle", deuda_id=a["deuda_id"]))
 
 
-# ------------------------------------------------------ gestión de deudas (admin)
 @bp.route("/deudas/nueva", methods=["GET", "POST"])
 @roles_required("admin")
 def nueva():
-    """El admin pone una deuda manual a cualquier cliente."""
     clientes = query("""SELECT c.id, c.nombre, c.dias_credito, u.nombre AS vendedor FROM clientes c
                           JOIN usuarios u ON u.id = c.vendedor_id WHERE c.activo = 1 ORDER BY c.nombre""")
     if request.method == "POST":
@@ -156,7 +147,6 @@ def nueva():
 @bp.route("/deudas/<int:deuda_id>/editar", methods=["GET", "POST"])
 @roles_required("admin")
 def editar(deuda_id):
-    """El admin modifica monto, concepto o plazo de una deuda."""
     d = _deuda_o_404(deuda_id)
     if request.method == "POST":
         f = request.form
@@ -173,7 +163,6 @@ def editar(deuda_id):
 @bp.route("/deudas/<int:deuda_id>/anular", methods=["POST"])
 @roles_required("admin")
 def anular(deuda_id):
-    """El admin quita (anula) una deuda."""
     try:
         services.anular_deuda(deuda_id)
         aviso("Deuda quitada. Puedes reactivarla cuando quieras.")
@@ -185,7 +174,6 @@ def anular(deuda_id):
 @bp.route("/deudas/<int:deuda_id>/reactivar", methods=["POST"])
 @roles_required("admin")
 def reactivar(deuda_id):
-    """El admin vuelve a poner una deuda que había quitado."""
     try:
         services.reactivar_deuda(deuda_id)
         aviso("Deuda reactivada.")

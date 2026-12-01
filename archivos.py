@@ -1,4 +1,3 @@
-"""Archivo diario de reportes PDF. Los registros fuente se conservan para auditoría."""
 from datetime import datetime
 from pathlib import Path, PureWindowsPath
 from io import BytesIO
@@ -22,7 +21,6 @@ GRIS_CLARO = colors.HexColor("#f0f0f0")
 
 
 def resolver_ruta_archivo_historico(ruta):
-    """Resuelve rutas guardadas en otro sistema operativo dentro del archivo persistente."""
     carpeta = (Path(current_app.instance_path) / "archivos_historicos").resolve()
     ruta_original = str(ruta)
     ruta_local = Path(ruta_original)
@@ -35,7 +33,6 @@ def resolver_ruta_archivo_historico(ruta):
 
 
 def limpiar_archivos_historicos_vencidos(fecha_actual=None):
-    """Conserva únicamente el PDF diario vigente y sus metadatos."""
     db = get_db()
     fecha_actual = fecha_actual or hoy()
     fila_actual = db.execute(
@@ -70,7 +67,6 @@ def limpiar_archivos_historicos_vencidos(fecha_actual=None):
 
 
 def generar_archivo_diario(usuario_id=None, fecha_reporte=None):
-    """Genera o actualiza el PDF con la actividad de un día y el saldo actual de deudas."""
     db = get_db()
     ahora_dt = datetime.strptime(ahora(), "%Y-%m-%d %H:%M:%S")
     if fecha_reporte:
@@ -143,8 +139,7 @@ def generar_archivo_diario(usuario_id=None, fecha_reporte=None):
     ).fetchone()["total"]
 
     styles = getSampleStyleSheet()
-    
-    # Estilos personalizados acordes al diseño corporativo
+
     ESTILO = {
         "pequeno": ParagraphStyle("p", parent=styles["Normal"], fontSize=8, leading=10, textColor=GRIS),
         "titulo": ParagraphStyle("t", parent=styles["Title"], fontSize=15, leading=18, textColor=AZUL, alignment=2),
@@ -154,7 +149,6 @@ def generar_archivo_diario(usuario_id=None, fecha_reporte=None):
     def _p(texto, estilo="pequeno"):
         return Paragraph(str(texto), ESTILO.get(estilo, styles["Normal"]))
 
-    # Encabezado corporativo con logo (estilo idéntico a los otros reportes)
     logo_path = os.path.join(
         os.path.dirname(os.path.abspath(__file__)),
         "static",
@@ -294,7 +288,6 @@ def generar_archivo_diario(usuario_id=None, fecha_reporte=None):
 
 
 def generar_pdf_historico_periodo(desde_fecha, hasta_fecha):
-    """Genera en memoria un PDF de actividad para un período arbitrario."""
     desde = f"{desde_fecha} 00:00:00"
     hasta = f"{hasta_fecha} 23:59:59"
     db = get_db()

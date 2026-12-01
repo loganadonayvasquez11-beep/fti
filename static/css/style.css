@@ -1,4 +1,4 @@
-/* Tema oscuro minimalista con acento rojo y componentes responsivos. */
+
 :root {
   --bg: #0a0b0e;
   --bg-2: #0f1115;
@@ -52,7 +52,7 @@ small { font-size: 12px; }
 .ico { width: 18px; height: 18px; flex: none; }
 :focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
 
-/* ------------------------------------------------ estructura */
+
 .shell { display: flex; min-height: 100vh; }
 .nav-toggle { position: absolute; opacity: 0; pointer-events: none; }
 .sidebar {
@@ -101,7 +101,7 @@ small { font-size: 12px; }
 .burger { display: none; width: 38px; height: 38px; place-items: center; border-radius: 6px; font-size: 20px; cursor: pointer; background: var(--card); border: 1px solid var(--stroke); }
 .scrim { display: none; }
 
-/* ------------------------------------------------ tarjetas */
+
 .card {
   background: var(--card); border: 1px solid var(--stroke); border-radius: var(--radius-lg);
   padding: 20px; margin-bottom: 16px; box-shadow: 0 8px 24px rgba(0, 0, 0, .14);
@@ -129,7 +129,7 @@ small { font-size: 12px; }
 .resumen-lista { display: flex; align-items: baseline; gap: 10px; margin-bottom: 10px; }
 .resumen-lista b { font-size: 20px; }
 
-/* ------------------------------------------------ botones y formularios */
+
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 7px 16px; min-height: 34px;
   border-radius: var(--radius); border: 1px solid var(--stroke); border-bottom-color: rgba(255, 255, 255, .04);
@@ -216,14 +216,14 @@ legend { padding: 0 6px; font-size: 12.5px; color: var(--muted); }
 .filters input, .filters select { width: auto; flex: 1 1 200px; max-width: 320px; }
 .filters .btn { flex: none; }
 
-/* ------------------------------------------------ mensajes */
+
 .flashes { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
 .flash { padding: 11px 14px; border-radius: var(--radius); border: 1px solid var(--stroke); background: var(--card); }
 .flash.ok { border-left: 4px solid var(--ok); }
 .flash.error { border-left: 4px solid var(--bad); background: rgba(255, 153, 164, .08); }
 .flash.warn { border-left: 4px solid var(--warn); }
 
-/* ------------------------------------------------ tablas */
+
 .table-wrap { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; }
 th { text-align: left; font-weight: 600; font-size: 12.5px; color: var(--muted); padding: 8px 12px; border-bottom: 1px solid var(--stroke-2); white-space: nowrap; }
@@ -243,7 +243,7 @@ tr.modificado td { background: rgba(252, 211, 77, .07); }
 .badge.info { color: var(--info); background: rgba(213, 132, 150, .12); border-color: rgba(213, 132, 150, .3); }
 .badge.mute { color: var(--text-2); background: rgba(255, 255, 255, .07); border-color: var(--stroke); }
 
-/* ------------------------------------------------ formulario de venta */
+
 .venta h2 { margin-bottom: 4px; }
 .lineas td { vertical-align: top; }
 .lineas .prod-input { min-width: 220px; }
@@ -258,13 +258,13 @@ tr.modificado td { background: rgba(252, 211, 77, .07); }
 .total-box span { color: var(--muted); }
 .total-box .grande span { color: var(--text); }
 
-/* ------------------------------------------------ inicio de sesión */
+
 .auth { min-height: 100vh; display: grid; place-content: center; padding: 20px; gap: 14px; }
 .auth-card { width: min(420px, 92vw); display: flex; flex-direction: column; gap: 16px; padding: 32px; backdrop-filter: blur(20px); }
 .auth-card h1 { font-size: 28px; }
 .auth-card p { margin: 0; }
 
-/* ------------------------------------------------ responsivo */
+
 @media (max-width: 1000px) {
   .grid-2 { grid-template-columns: 1fr; }
 }
@@ -285,7 +285,7 @@ tr.modificado td { background: rgba(252, 211, 77, .07); }
   .quantity-control .quantity-btn { flex-basis: 48px; width: 48px; height: 48px; font-size: 24px; }
   .quantity-control input[type=number] { width: 48px; min-width: 48px; max-width: 48px; height: 48px; min-height: 48px; font-size: 16px; line-height: 46px; }
   .ptabla .c-cant .quantity-control input[type=number] { width: 46px; min-width: 46px; }
-  /* Las tablas con clase .stack se convierten en tarjetas apiladas */
+
   table.stack thead { display: none; }
   table.stack, table.stack tbody, table.stack tr, table.stack td { display: block; width: 100%; }
   table.stack tr { padding: 10px 12px; margin-bottom: 10px; border: 1px solid var(--stroke); border-radius: var(--radius); background: rgba(255, 255, 255, .03); }
@@ -304,14 +304,14 @@ tr.modificado td { background: rgba(252, 211, 77, .07); }
 }
 
 
-/* Catálogo: miniaturas de productos */
+
 .producto-celda{display:flex;align-items:center;gap:10px;min-width:180px}
 .producto-miniatura{width:48px;height:48px;object-fit:cover;border-radius:9px;border:1px solid var(--border,#444);background:var(--card-2);flex:0 0 auto}
 .producto-miniatura.grande{width:120px;height:120px;display:block;margin:8px 0}
 .producto-sin-foto{display:flex;align-items:center;justify-content:center;width:48px;min-height:48px;padding:3px;border-radius:9px;background:var(--card-2);color:var(--text-2);font-size:10px;text-align:center;overflow-wrap:anywhere}
 .btn.danger{border-color:rgba(255,146,155,.4);color:var(--bad)}
 
-/* Catálogo: foto grande, sin tarjeta duplicada con el nombre */
+
 .producto-celda{display:flex;flex-direction:column;align-items:flex-start;gap:8px;min-width:170px;padding:8px 0}
 .producto-miniatura.catalogo-foto{display:block;width:150px;height:150px;max-width:100%;object-fit:contain;background:#fff;border-radius:12px;border:1px solid var(--border,#444)}
 .producto-sin-foto{display:flex;align-items:center;justify-content:center;width:150px;min-width:150px;height:150px;min-height:150px;padding:12px;font-size:14px;text-align:center;overflow-wrap:anywhere;border-radius:12px;background:var(--card-2);color:var(--text-2)}
@@ -320,17 +320,17 @@ tr.modificado td { background: rgba(252, 211, 77, .07); }
 .table-wrap table.stack tbody tr{height:190px}
 @media(max-width:700px){.producto-miniatura.catalogo-foto,.producto-sin-foto{width:120px;min-width:120px;height:120px;min-height:120px}.producto-celda{min-width:0;gap:8px}.table-wrap table.stack tbody tr{height:auto}}
 
-/* Catálogo: foto, código compacto y nombre en columnas independientes */
+
 .codigo-producto{display:inline-block;font-size:11px;line-height:1.2;color:var(--muted,#aaa);white-space:nowrap}
 .producto-celda{min-width:0;align-items:center}
 .producto-nombre{max-width:260px;font-size:14px;line-height:1.35;overflow-wrap:anywhere}
 
 
-/* Fix: ocultar siempre los placeholders marcados como hidden y mantener la foto en su espacio */
+
 [hidden]{display:none!important}
 .producto-miniatura.catalogo-foto{width:150px;height:150px;max-width:100%;object-fit:contain;}
 
-/* Catálogo visual dentro de Nueva venta */
+
 .catalogo-venta{margin:12px 0 18px}
 .catalogo-venta-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(175px,1fr));gap:12px;margin:12px 0}
 .producto-venta-card{display:flex;flex-direction:column;gap:7px;padding:12px;border:1px solid var(--border,#444);border-radius:12px;background:var(--card,#292929);min-width:0}
@@ -344,7 +344,7 @@ tr.modificado td { background: rgba(252, 211, 77, .07); }
 #resumen-confirmacion{max-height:35vh;overflow:auto}
 
 
-/* ------------------------------------------------ semáforo de clientes */
+
 .dot { display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin-right: 6px; vertical-align: baseline;
   border: 1px solid rgba(255, 255, 255, .25); }
 .dot.verde { background: #3fb950; }
@@ -357,13 +357,13 @@ tr.modificado td { background: rgba(252, 211, 77, .07); }
 .fijo-nota { display: block; color: var(--muted); font-size: 12px; margin-top: 4px; }
 
 
-/* barra fija del carrito */
+
 .carrito-barra { position: sticky; bottom: 12px; z-index: 20; display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
   justify-content: space-between; margin-top: 16px; padding: 12px 16px; background: var(--card-2); border: 1px solid var(--stroke-2);
   border-radius: var(--radius-lg); box-shadow: 0 8px 28px rgba(0, 0, 0, .45); }
 .carrito-barra[hidden] { display: none; }
 
-/* indicador de pasos de la venta */
+
 .pasos { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; padding: 0; margin: 0 0 16px; }
 .pasos li { flex: 1 1 160px; }
 .pasos li > a, .pasos li > span { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: var(--radius);
@@ -378,15 +378,15 @@ tr.modificado td { background: rgba(252, 211, 77, .07); }
 .resumen-dl dt { color: var(--muted); }
 .resumen-dl dd { margin: 0; }
 
-/* Filas de altura normal en las tablas del carrito y la confirmación (la regla de 190px es para filas con foto grande) */
+
 .table-wrap table.stack.compacta tbody tr { height: auto; }
 
 
-/* ==========================================================
-   TABLA DE PRODUCTOS (stock, catálogo y nueva venta)
-   Con scroll propio (cabecera fija), filas seleccionables y
-   en móvil cada fila se vuelve una tarjeta compacta.
-   ========================================================== */
+
+
+
+
+
 .ptabla-scroll { max-height: 68vh; overflow: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
   background: var(--card); border: 1px solid var(--stroke); border-radius: var(--radius-lg); margin-bottom: 16px; }
 .ptabla-scroll.armado-scroll { max-height: 46vh; margin-bottom: 12px; }
@@ -416,21 +416,21 @@ tr.modificado td { background: rgba(252, 211, 77, .07); }
 .carrito-barra .barra-botones { display: flex; flex-wrap: wrap; gap: 8px; }
 .vacio-tienda { text-align: center; padding: 26px 0; }
 
-/* lista temporal de precios actualizados (48 h) */
+
 .precios-recientes { border-color: rgba(252, 211, 77, .35); }
 .precios-recientes > summary { cursor: pointer; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; list-style: none; }
 .precios-recientes > summary::-webkit-details-marker { display: none; }
 .precios-recientes > summary::before { content: "▸"; color: var(--warn); transition: transform .25s ease; }
 .precios-recientes[open] > summary::before { transform: rotate(90deg); }
 
-/* pedidos para armar */
+
 .armado-cab { display: flex; flex-wrap: wrap; gap: 8px 14px; justify-content: space-between; align-items: center; margin-bottom: 12px; }
 .card.armado { border-left: 4px solid var(--warn); }
 .card.armado.armado-ok { border-left-color: var(--ok); }
 
-/* ==========================================================
-   CASILLAS DE DEUDA (rojas cuando hay deuda) y SEMÁFORO DE CLIENTES
-   ========================================================== */
+
+
+
 td.deuda-roja, .stat.deuda-roja {
   background: rgba(248, 81, 73, .20) !important; color: #ffb4ae; font-weight: 600;
   box-shadow: inset 0 0 0 1px rgba(248, 81, 73, .55);
@@ -451,7 +451,7 @@ td.deuda-roja, .stat.deuda-roja {
 .deuda-progreso--medio { --progreso-color: #f2cc3c; }
 .deuda-progreso--alto { --progreso-color: #3fb950; }
 
-/* El recuadro completo del cliente toma su color (fila de tabla, tarjeta o celda) */
+
 tr.cli-verde td, tr.cli-verde > * { background: rgba(36, 109, 45, 0.16); }
 tr.cli-amarillo td { background: rgba(242, 204, 60, .17); }
 tr.cli-rojo td { background: rgba(248, 81, 73, .15); }
@@ -461,7 +461,7 @@ tr.cli-rojo td:first-child { box-shadow: inset 4px 0 0 #f85149; }
 tr.cli-verde:hover td { background: rgba(63, 185, 80, .26); }
 tr.cli-amarillo:hover td { background: rgba(242, 204, 60, .27); }
 tr.cli-rojo:hover td { background: rgba(248, 81, 73, .25); }
-/* en móvil las filas se vuelven tarjetas: la tarjeta entera se pinta */
+
 @media (max-width: 720px) {
   table.stack tr.cli-verde { background: rgba(185, 63, 63, 0.16); border-color: rgba(63, 185, 80, .5); }
   table.stack tr.cli-amarillo { background: rgba(242, 204, 60, .17); border-color: rgba(242, 204, 60, .5); }
@@ -477,9 +477,9 @@ dd.cli-verde { background: rgba(63, 185, 80, .18); border-color: rgba(63, 185, 8
 dd.cli-amarillo { background: rgba(242, 204, 60, .19); border-color: rgba(242, 204, 60, .5); }
 dd.cli-rojo { background: rgba(248, 81, 73, .17); border-color: rgba(248, 81, 73, .5); }
 
-/* ==========================================================
-   TRANSICIONES Y HOVERS: crecen un poco, ni muy rápido ni muy lento
-   ========================================================== */
+
+
+
 :root { --ease: cubic-bezier(.22, .7, .25, 1); --t: .18s; }
 .card, .stat, .btn, .badge, .pill, .nav a, .icon-btn, .tasa, .pasos li > a, .pasos li > span, .carrito-barra, .flash, .brand {
   transition: transform var(--t) var(--ease), box-shadow var(--t) var(--ease), background-color var(--t) var(--ease),
@@ -499,13 +499,13 @@ dd.cli-rojo { background: rgba(248, 81, 73, .17); border-color: rgba(248, 81, 73
 table tbody tr { transition: background-color var(--t) var(--ease), box-shadow var(--t) var(--ease); }
 table.stack td, .ptabla td { transition: background-color var(--t) var(--ease); }
 input, select, textarea { transition: background-color .25s var(--ease); }
-/* Las tarjetas que contienen formularios o tablas grandes no se mueven, solo resaltan el borde */
+
 .card.form:hover, .card.filters:hover, .filters.card:hover, .card:has(.ptabla-scroll):hover, .card:has(.table-wrap):hover { transform: none; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: .01ms !important; animation-duration: .01ms !important; transform: none !important; }
 }
 
-/* ---------- tabla de productos en móvil: cada fila es una tarjeta ---------- */
+
 @media (max-width: 720px) {
   .ptabla-scroll { max-height: 72vh; }
   .ptabla { min-width: 0; display: block; }
@@ -518,7 +518,7 @@ input, select, textarea { transition: background-color .25s var(--ease); }
   .ptabla .c-sel { grid-column: 1; grid-row: 1 / span 4; }
   .ptabla .c-foto { grid-column: 2; grid-row: 1 / span 4; width: auto; }
   .ptabla .c-nombre { grid-column: 3 / -1; min-width: 0; }
-  /* los datos sueltos se muestran como "Etiqueta ........ valor" */
+
   .ptabla td[data-label]:not(.c-nombre) { grid-column: 3 / -1; display: flex; justify-content: space-between; gap: 10px; font-size: 13px; }
   .ptabla td[data-label]:not(.c-nombre)::before { content: attr(data-label); color: var(--muted); }
   .ptabla tbody tr:not(:has(.c-sel)) .c-foto { grid-column: 1; }
@@ -531,14 +531,14 @@ input, select, textarea { transition: background-color .25s var(--ease); }
   .carrito-barra .barra-botones .btn { flex: 1; }
 }
 
-/* La altura fija de 190px era para las filas con foto grande del catálogo (ahora es la tabla .ptabla): el resto de tablas vuelve a altura normal */
+
 .table-wrap table.stack tbody tr { height: auto; }
 
-/* ==========================================================
-   FOTOS GRANDES, AMPLIAR CON CLIC (lightbox), STOCK MÍNIMO Y AGOTADOS
-   ========================================================== */
+
+
+
 .ptabla .c-foto { width: 170px; }
-/* La foto llena TODO el recuadro (sin bordes blancos): se recorta el sobrante en vez de dejar espacio vacío */
+
 .ptabla .pfoto { width: 150px; height: 150px; object-fit: cover; object-position: center; background: var(--card-2); padding: 0; border: 0; border-radius: 12px; cursor: zoom-in; }
 .ptabla tbody tr:hover .pfoto { transform: scale(1.06); }
 .ptabla .psinfoto { width: 150px; height: 150px; font-size: 12px; }
@@ -547,7 +547,7 @@ input, select, textarea { transition: background-color .25s var(--ease); }
 .linea-prod .producto-miniatura { width: 110px; height: 110px; object-fit: cover; background: var(--card-2); padding: 0; border: 0; border-radius: 12px; }
 .cant-armar { font-size: 24px; }
 
-/* Vendedor normal / admin: producto en stock mínimo → rojo; agotado → apagado y no seleccionable */
+
 .ptabla tbody tr.en-alerta td:nth-child(5) { color: inherit; }
 .ptabla tbody tr.en-alerta .estado-stock { color: var(--bad); }
 .ptabla tbody tr.alerta-vend { background: rgba(255, 99, 120, .12); box-shadow: inset 4px 0 0 var(--bad); }
@@ -557,7 +557,7 @@ input, select, textarea { transition: background-color .25s var(--ease); }
 .aviso-agotado { border: 1px solid var(--bad); background: rgba(255, 99, 120, .1); }
 .aviso-agotado ul { margin: 6px 0 0 18px; padding: 0; }
 
-/* Visor de imagen ampliada */
+
 .lb-fondo { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 24px;
   background: rgba(0, 0, 0, .82); animation: lb-in .2s ease; }
 .lb-fondo[hidden] { display: none; }
@@ -569,7 +569,7 @@ input, select, textarea { transition: background-color .25s var(--ease); }
 .lb-pie { position: absolute; bottom: 14px; left: 0; right: 0; text-align: center; color: #fff; font-size: 14px; }
 @keyframes lb-in { from { opacity: 0; } to { opacity: 1; } }
 
-/* --------------------------------------------------------- panel KPI */
+
 .kpi-nav {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
@@ -633,14 +633,14 @@ input, select, textarea { transition: background-color .25s var(--ease); }
   .kpi-period-switch { justify-content: flex-start; }
 }
 
-/* Que los precios y cantidades no se partan en dos líneas en escritorio */
+
 @media (min-width: 721px) { .ptabla td.r { white-space: nowrap; } }
 
-/* ==========================================================
-   LISTA DE PRODUCTOS ESTILO TIENDA (móvil): barra de búsqueda
-   y filtros siempre visible, y la página se desliza entera
-   (sin scroll interno dentro del contenedor de productos).
-   ========================================================== */
+
+
+
+
+
 .barra-fija { position: sticky; top: 0; z-index: 25; background: rgba(15, 17, 21, .96);
   -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
 .barra-fija .bf-busq { flex: 1 1 260px; max-width: 420px; }
@@ -663,7 +663,7 @@ input, select, textarea { transition: background-color .25s var(--ease); }
   .barra-fija .bf-chips::-webkit-scrollbar { display: none; }
   .barra-fija .bf-filtrar { display: none; }
 
-  /* La lista ya no tiene su propio scroll: se desliza la página completa */
+
   .ptabla-scroll.catalogo-lista { max-height: none; overflow: visible; overscroll-behavior: auto; background: transparent; border: 0; border-radius: 0; margin-bottom: 0; }
   .catalogo-lista .ptabla tbody tr { background: var(--card); border: 1px solid var(--stroke); border-radius: var(--radius-lg); margin-bottom: 10px; padding: 12px; }
   .catalogo-lista .ptabla tbody tr:last-child { border-bottom: 1px solid var(--stroke); }
@@ -672,14 +672,14 @@ input, select, textarea { transition: background-color .25s var(--ease); }
   .catalogo-lista .c-nombre b { font-size: 15px; }
   .catalogo-lista td[data-label="Precio mayor"] { font-size: 19px; font-weight: 700; align-items: baseline; }
   .catalogo-lista td[data-label="Precio mayor"]::before { font-size: 13px; font-weight: 400; }
-  /* Nueva venta (filas con casilla): casilla y foto abarcan toda la tarjeta, y la fila elegida se resalta */
+
   .catalogo-lista .ptabla tbody tr:has(.c-sel) .c-sel, .catalogo-lista .ptabla tbody tr:has(.c-sel) .c-foto { grid-row: 1 / span 6; align-self: start; }
   .catalogo-lista .ptabla tbody tr:has(.c-sel) .c-sel { align-self: center; }
   .catalogo-lista .c-sel input { width: 22px; height: 22px; }
   .catalogo-lista .ptabla tbody tr.elegido { background: rgba(211, 75, 88, .16); border-color: var(--accent); }
 }
 
-/* Paginación: ‹ 1 2 3 … 17 › */
+
 .paginacion { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px; margin: 16px 0 8px; }
 .paginacion[hidden] { display: none; }
 .pag-btn { min-width: 42px; height: 42px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--stroke-2); background: var(--card);
@@ -689,7 +689,7 @@ input, select, textarea { transition: background-color .25s var(--ease); }
 .pag-btn.pag-actual { background: var(--accent); color: var(--on-accent); border-color: transparent; font-weight: 700; opacity: 1; }
 .pag-puntos { color: var(--muted); padding: 0 2px; }
 
-/* Ajustes finales para pantallas táctiles y anchos reducidos. */
+
 button:disabled, input:disabled, select:disabled, textarea:disabled {
   opacity: .55;
   cursor: not-allowed;
@@ -717,7 +717,7 @@ button:disabled, input:disabled, select:disabled, textarea:disabled {
   .topbar-right .btn { white-space: normal; }
 }
 
-/* ---------------------------------------------------------- panel de reportes */
+
 .report-intro { display: flex; align-items: center; min-height: 130px; overflow: hidden;
   background: linear-gradient(115deg, rgba(211, 75, 88, .15), var(--card) 58%); }
 .report-annual-amount { margin-top: 8px; color: var(--warn); font-size: clamp(32px, 5vw, 52px); font-weight: 800; line-height: 1.08; letter-spacing: -.03em; }

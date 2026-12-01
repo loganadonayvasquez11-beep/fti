@@ -54,7 +54,7 @@
         <td data-label="Presupuesto">{% if p.venta_id %}<a href="{{ url_for('ventas.presupuesto_guardado_pdf', presupuesto_id=p.id) }}">#{{ p.id }}</a>{% else %}<a href="{{ url_for('ventas.editar_presupuesto', presupuesto_id=p.id) }}">#{{ p.id }}</a>{% endif %}</td>
         <td data-label="Actualizado">{{ p.actualizado|fechahora }}</td>
         <td data-label="Forma de pago">{{ 'Crédito' if p.tipo_pago == 'credito' else 'Contado' }}</td>
-        <td data-label="Total" class="r">{{ p.total|money('USD') }}</td>
+        <td data-label="Total" class="r">{{ p.total|money('USD') }}<br><small class="muted">IVA ({{ p.iva_porcentaje }}%): {{ p.iva|money('USD') }}</small></td>
         <td data-label="Estado">{% if p.venta_id %}<a href="{{ url_for('ventas.detalle', venta_id=p.venta_id) }}">Convertido en venta</a>{% else %}Disponible{% endif %}</td>
       </tr>
     {% endfor %}</tbody>
@@ -69,11 +69,11 @@
     <thead><tr><th>N°</th><th>Fecha</th><th>Pago</th><th class="r">Total</th><th>Estado</th></tr></thead>
     <tbody>{% for v in ventas %}
       <tr><td data-label="N°"><a href="{{ url_for('ventas.detalle', venta_id=v.id) }}">{{ v.numero }}</a></td><td data-label="Fecha">{{ v.fecha|fechahora }}</td>
-          <td data-label="Pago">{{ tipo_pago_tag(v.tipo_pago) }}</td><td data-label="Total" class="r">{{ v.total|money(v.moneda) }}</td><td data-label="Estado">{{ estado_venta(v.estado) }}</td></tr>
+          <td data-label="Pago">{{ tipo_pago_tag(v.tipo_pago) }}</td><td data-label="Total" class="r">{{ v.total|money(v.moneda) }}<br><small class="muted">IVA ({{ v.iva_porcentaje }}%): {{ v.iva|money(v.moneda) }}</small></td><td data-label="Estado">{{ estado_venta(v.estado) }}</td></tr>
     {% endfor %}</tbody></table></div>
   {% else %}<p class="muted">Sin ventas todavía.</p>{% endif %}
   {% if g.user.rol == 'vendedor' %}<div class="actions"><a class="btn primary" href="{{ url_for('ventas.nueva', cliente=c.id) }}">Vender a este cliente</a></div>
-  {% elif g.user.rol == 'admin' %}<div class="actions"><a class="btn primary" href="{{ url_for('ventas.nueva', cliente=c.id) }}">Crear presupuesto</a></div>{% endif %}
+  {% elif g.user.rol == 'admin' %}<div class="actions"><a class="btn primary" href="{{ url_for('ventas.nueva', cliente=c.id) }}">Vender a este cliente</a></div>{% endif %}
 </section>
 <form method="post" action="{{ url_for('clientes.desactivar', cliente_id=c.id) }}" onsubmit="return confirm('¿Quitar a este cliente de la cartera?');">
   {{ csrf_field() }}<button class="btn danger sm">Quitar de la cartera</button>

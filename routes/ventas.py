@@ -1,4 +1,3 @@
-"""Ventas: los vendedores las generan; admin y especiales aprueban, rechazan y anulan."""
 from flask import Blueprint, abort, g, jsonify, redirect, render_template, request, session, url_for
 
 import pdf
@@ -12,7 +11,6 @@ bp = Blueprint("ventas", __name__, url_prefix="/ventas")
 
 
 def _venta_o_404(venta_id):
-    """Devuelve la venta visible según su vendedor asignado."""
     v = query(
         """SELECT v.*, c.vendedor_id AS cartera_vendedor_id, c.nombre AS cliente, c.documento, c.telefono,
                   u.nombre AS vendedor, a.nombre AS aprobador
@@ -27,7 +25,6 @@ def _venta_o_404(venta_id):
 @bp.route("/")
 @login_required
 def lista():
-    """Lista ventas propias y, para el vendedor especial, todas las pendientes y aprobadas."""
     estado = request.args.get("estado", "")
     q = request.args.get("q", "").strip()
     vendedor = to_int(request.args.get("vendedor"))
@@ -48,24 +45,18 @@ def lista():
         sql += " AND v.estado = ?"; args.append(estado)
     if q:
         sql += " AND (c.nombre LIKE ? OR v.numero LIKE ?)"; args += [f"%{q}%"] * 2
-    sql += " ORDER BY v.id DESC LIMIT 200"
+    sql += " ORDER BY v.fecha DESC, v.id DESC LIMIT 200"
     vendedores = query("SELECT id, nombre, rol FROM usuarios ORDER BY CASE WHEN id = ? THEN 0 ELSE 1 END, nombre", (g.user["id"],)) if g.user["rol"] == "admin" else []
     return render_template("ventas/lista.html", ventas=query(sql, args), estado=estado, q=q,
                            vendedor=vendedor, vendedores=vendedores)
 
 
-# ============================================================ venta en 3 pasos
-# Paso 1: /ventas/nueva     → catálogo estilo tienda; los productos van al carrito.
-# Paso 2: /ventas/carrito   → cantidades, precios, cliente y condiciones.
-# Paso 3: /ventas/confirmar → resumen final y se genera la solicitud o la venta.
-# El carrito vive en la sesión del vendedor; al final services.crear_venta vuelve a validar todo.
 CARRITO, ORDEN_CARRITO, BORRADOR = "carrito", "carrito_orden", "venta_borrador"
 PRESUPUESTO_ORIGEN = "presupuesto_origen"
 TIPO_PAGO_ELEGIDO = "_tipo_pago_elegido"
 
 
 def _carrito():
-    """Carrito actual {producto_id (texto): cantidad}."""
     carrito = session.get(CARRITO, {})
     orden = session.get(ORDEN_CARRITO, list(carrito))
     ids = [str(pid) for pid in orden if str(pid) in carrito]
@@ -80,7 +71,6 @@ def _guardar_carrito(c):
 
 
 def _borrador():
-    """Cliente y condiciones elegidos en el paso 2 (se conservan si el vendedor vuelve atrás)."""
     borrador = dict(session.get(BORRADOR, {}))
     if not borrador.get(TIPO_PAGO_ELEGIDO):
         borrador["tipo_pago"] = "credito"
@@ -110,7 +100,6 @@ def _limpiar_venta():
 
 
 def _productos_del_carrito():
-    """Productos del carrito con datos frescos. Quita los que ya no están disponibles."""
     cart = _carrito()
     if not cart:
         return []
@@ -131,16 +120,15 @@ def _productos_del_carrito():
 @bp.route("/nueva")
 @roles_required("admin", "vendedor")
 def nueva():
-    """PASO 1 · Productos: catálogo estilo tienda con buscador; cada producto se añade al carrito."""
     cliente = to_int(request.args.get("cliente"))
-    if cliente:   # viene de "Vender a este cliente" o de crear un cliente nuevo
+    if cliente:
         b = _borrador(); b["cliente_id"] = str(cliente); _guardar_borrador(b)
         if _carrito():
             return redirect(url_for("ventas.carrito"))
     productos = query(
         """SELECT p.*, c.nombre AS categoria, COALESCE(NULLIF(p.stock_minimo, 0), ?) AS minimo_ef
              FROM productos p LEFT JOIN categorias c ON c.id = p.categoria_id
-            WHERE p.activo = 1 ORDER BY (p.stock <= 0), p.nombre""", (services.stock_alerta_defecto(),))   # los agotados se muestran al final, deshabilitados
+            WHERE p.activo = 1 ORDER BY (p.stock <= 0), p.nombre""", (services.stock_alerta_defecto(),))
     categorias = query("SELECT * FROM categorias WHERE activo = 1 ORDER BY nombre")
     recientes = services.precios_recientes()
     return render_template("ventas/nueva.html", productos=productos, categorias=categorias,
@@ -151,7 +139,6 @@ def nueva():
 @bp.route("/carrito/agregar", methods=["POST"])
 @roles_required("admin", "vendedor")
 def carrito_agregar():
-    """Añade un producto al carrito (responde JSON si lo pide el JavaScript de la tienda)."""
     quiere_json = request.headers.get("X-Requested-With") == "fetch"
     prod = query("SELECT * FROM productos WHERE id = ? AND activo = 1", (to_int(request.form.get("producto_id")),), one=True)
     cant = to_float(request.form.get("cantidad"), 1.0)
@@ -178,14 +165,10 @@ def carrito_agregar():
 @bp.route("/carrito/agregar-varios", methods=["POST"])
 @roles_required("admin", "vendedor")
 def carrito_agregar_varios():
-    """Añade al carrito todos los productos marcados en la tabla (campos 'sel' y 'cant_<id>').
-
-    Valida el stock de cada uno; los que fallan se informan y los demás sí se añaden.
-    Responde JSON si lo pide el JavaScript de la tabla."""
     quiere_json = request.headers.get("X-Requested-With") == "fetch"
     cart = _carrito()
     errores, agregados, ids = [], 0, []
-    for pid in dict.fromkeys(request.form.getlist("sel")):      # sin repetidos, en orden
+    for pid in dict.fromkeys(request.form.getlist("sel")):
         prod = query("SELECT * FROM productos WHERE id = ? AND activo = 1", (to_int(pid),), one=True)
         cant = to_float(request.form.get(f"cant_{pid}"), 1.0)
         if prod is None:
@@ -217,7 +200,6 @@ def carrito_agregar_varios():
 @bp.route("/carrito/quitar", methods=["POST"])
 @roles_required("admin", "vendedor")
 def carrito_quitar():
-    """Quita un producto del carrito (o lo vacía si se pide)."""
     cart = _carrito()
     if request.form.get("todo"):
         _limpiar_venta()
@@ -231,14 +213,11 @@ def carrito_quitar():
 @bp.route("/carrito", methods=["GET", "POST"])
 @roles_required("admin", "vendedor")
 def carrito():
-    """PASO 2 · Carrito y cliente: cantidades, precios, cliente y condiciones de la venta."""
     if not _carrito():
         aviso("Tu carrito está vacío: elige primero los productos.", "warn")
         return redirect(url_for("ventas.nueva"))
     if request.method == "POST":
         f = request.form
-        if g.user["rol"] == "admin" and f.get("accion") != "presupuesto":
-            abort(403)
         cart = {}
         for pid, cant_actual in _carrito().items():
             cant = float(to_float(f.get(f"cant_{pid}"), cant_actual))
@@ -249,7 +228,7 @@ def carrito():
                 cart[pid] = cant
         _guardar_carrito(cart)
         precios = {}
-        for pid in cart:   # solo se recuerdan los precios que el vendedor cambió a mano
+        for pid in cart:
             prod = query("SELECT * FROM productos WHERE id = ?", (to_int(pid),), one=True)
             escrito = f.get(f"precio_{pid}", "").strip()
             if escrito:
@@ -272,7 +251,10 @@ def carrito():
         if f.get("accion") == "presupuesto":
             return redirect(url_for("ventas.presupuesto_pdf"))
         try:
-            services.resumen_venta(g.user["id"], _borrador(), cart)
+            services.resumen_venta(
+                g.user["id"], _borrador(), cart,
+                permitir_cliente_otro_vendedor=(g.user["rol"] == "admin"),
+            )
             return redirect(url_for("ventas.confirmar"))
         except ValueError as e:
             aviso(str(e), "error")
@@ -289,7 +271,6 @@ def carrito():
 @bp.route("/confirmar", methods=["GET", "POST"])
 @roles_required("admin", "vendedor")
 def confirmar():
-    """PASO 3 · Confirmación: resumen final; al confirmar se genera la solicitud (crédito) o la venta (contado)."""
     cart, b = _carrito(), _borrador()
     if not cart:
         return redirect(url_for("ventas.nueva"))
@@ -318,7 +299,7 @@ def confirmar():
             or origen["cliente_id"] == to_int(b.get("cliente_id"))
         )
     elif g.user["rol"] == "admin":
-        abort(403)
+        permitir_cliente_otro_vendedor = True
     if request.method == "POST":
         items = [{"producto_id": pid, "cantidad": cant, "precio": (b.get("precios") or {}).get(pid, "")}
                  for pid, cant in cart.items()]
@@ -358,7 +339,6 @@ def confirmar():
 @bp.route("/presupuesto.pdf")
 @roles_required("admin", "vendedor")
 def presupuesto_pdf():
-    """Genera un presupuesto temporal con los datos de venta, sin modificar inventario."""
     cart = _carrito()
     if not cart:
         aviso("Tu carrito está vacío: elige primero los productos.", "warn")
@@ -384,7 +364,6 @@ def presupuesto_pdf():
 @bp.route("/presupuesto/guardar", methods=["POST"])
 @roles_required("admin", "vendedor")
 def guardar_presupuesto_desde_pdf():
-    """Guarda el presupuesto actual desde el editor PDF, sin crear una venta."""
     cart = _carrito()
     if not cart:
         aviso("Tu carrito está vacío; no se puede guardar el presupuesto.", "error")
@@ -405,7 +384,6 @@ def guardar_presupuesto_desde_pdf():
 @bp.route("/presupuestos")
 @login_required
 def presupuestos():
-    """Lista presupuestos propios para vendedores y de toda la cartera para admin."""
     admin = g.user["rol"] == "admin"
     vendedor = to_int(request.args.get("vendedor"))
     q = request.args.get("q", "").strip()
@@ -445,7 +423,6 @@ def presupuestos():
 @bp.route("/presupuestos/<int:presupuesto_id>/editar", methods=["GET", "POST"])
 @login_required
 def editar_presupuesto(presupuesto_id):
-    """Edita un presupuesto abierto propio o cualquiera si el usuario es admin."""
     admin = g.user["rol"] == "admin"
     if admin:
         p = query("SELECT * FROM presupuestos WHERE id = ?", (presupuesto_id,), one=True)
@@ -519,7 +496,6 @@ def editar_presupuesto(presupuesto_id):
 @bp.route("/presupuestos/<int:presupuesto_id>/eliminar", methods=["POST"])
 @login_required
 def eliminar_presupuesto(presupuesto_id):
-    """El vendedor elimina presupuestos abiertos; el admin puede eliminar cualquier presupuesto."""
     if g.user["rol"] == "admin":
         db = get_db()
         with db:
@@ -543,7 +519,6 @@ def eliminar_presupuesto(presupuesto_id):
 @bp.route("/presupuestos/<int:presupuesto_id>/traspasar", methods=["POST"])
 @roles_required("admin")
 def traspasar_presupuesto(presupuesto_id):
-    """Cambia el vendedor responsable del presupuesto, sin mover al cliente ni su historial."""
     vendedor_id = to_int(request.form.get("vendedor_id"))
     destino = query(
         "SELECT id FROM usuarios WHERE id = ? AND rol = 'vendedor' AND activo = 1",
@@ -573,7 +548,6 @@ def traspasar_presupuesto(presupuesto_id):
 @bp.route("/presupuestos/<int:presupuesto_id>/convertir", methods=["POST"])
 @login_required
 def convertir_presupuesto(presupuesto_id):
-    """Permite al vendedor preparar el carrito; solo este puede crear la venta al confirmarla."""
     if g.user["rol"] not in ("admin", "vendedor"):
         abort(403)
     if g.user["rol"] == "admin":
@@ -609,7 +583,6 @@ def convertir_presupuesto(presupuesto_id):
 @bp.route("/presupuestos/<int:presupuesto_id>/pdf")
 @login_required
 def presupuesto_guardado_pdf(presupuesto_id):
-    """Descarga el PDF de un presupuesto guardado del vendedor."""
     admin = g.user["rol"] == "admin"
     if admin:
         p = query("SELECT vendedor_id FROM presupuestos WHERE id = ?", (presupuesto_id,), one=True)
@@ -635,7 +608,6 @@ def presupuesto_guardado_pdf(presupuesto_id):
 @bp.route("/<int:venta_id>/editar", methods=["GET", "POST"])
 @login_required
 def editar(venta_id):
-    """Permite editar pedidos propios pendientes o cualquier venta pendiente/aprobada como admin."""
     venta = _venta_o_404(venta_id)
     admin = g.user["rol"] == "admin"
     if admin:
@@ -686,7 +658,6 @@ def editar(venta_id):
 @bp.route("/<int:venta_id>/armado/confirmar-admin", methods=["POST"])
 @login_required
 def confirmar_armado_admin(venta_id):
-    """Permite al administrador confirmar el armado sin depender de una asignación."""
     if g.user["rol"] != "admin":
         abort(403)
     _venta_o_404(venta_id)
@@ -703,7 +674,6 @@ def confirmar_armado_admin(venta_id):
 @bp.route("/<int:venta_id>")
 @login_required
 def detalle(venta_id):
-    """Detalle de la venta: líneas, precios modificados, stock disponible y botones de aprobación (admin)."""
     v = _venta_o_404(venta_id)
     lineas = query(
         """SELECT d.*, p.codigo, p.nombre, p.unidad, p.stock FROM venta_detalles d
@@ -724,7 +694,6 @@ def detalle(venta_id):
 @bp.route("/<int:venta_id>/traspasar", methods=["POST"])
 @roles_required("admin")
 def traspasar(venta_id):
-    """Traspasa la venta y su deuda asociada sin cambiar el vendedor del cliente."""
     venta = query(
         """SELECT v.id, v.numero, v.vendedor_id, u.nombre AS vendedor
              FROM ventas v JOIN usuarios u ON u.id = v.vendedor_id WHERE v.id = ?""",
@@ -762,7 +731,6 @@ def traspasar(venta_id):
 @bp.route("/<int:venta_id>/aprobar", methods=["POST"])
 @especial_o_admin_required
 def aprobar(venta_id):
-    """El administrador o un vendedor especial aprueba una venta pendiente."""
     venta = _venta_o_404(venta_id)
     try:
         services.aprobar_venta(venta_id, g.user["id"])
@@ -770,7 +738,6 @@ def aprobar(venta_id):
     except ValueError as e:
         aviso(str(e), "error")
         return redirect(url_for("ventas.detalle", venta_id=venta_id))
-    # Opcional: quién arma el pedido ('' = decidir después, 'cualquiera' o el id de un vendedor especial).
     armador = request.form.get("armador", "").strip() if g.user["rol"] == "admin" or es_especial() else ""
     if armador:
         try:
@@ -786,7 +753,6 @@ def aprobar(venta_id):
 @bp.route("/<int:venta_id>/rechazar", methods=["POST"])
 @especial_o_admin_required
 def rechazar(venta_id):
-    """El administrador o un vendedor especial rechaza una venta pendiente con un motivo."""
     venta = _venta_o_404(venta_id)
     try:
         services.rechazar_venta(venta_id, g.user["id"], request.form.get("motivo", "").strip())
@@ -804,7 +770,6 @@ def rechazar(venta_id):
 @bp.route("/<int:venta_id>/anular", methods=["POST"])
 @especial_o_admin_required
 def anular(venta_id):
-    """El administrador o un vendedor especial anula una venta aprobada."""
     venta = _venta_o_404(venta_id)
     try:
         services.anular_venta(venta_id, g.user["id"], request.form.get("motivo", "").strip())
@@ -822,7 +787,6 @@ def anular(venta_id):
 @bp.route("/<int:venta_id>/nota.pdf")
 @login_required
 def nota_pdf(venta_id):
-    """Nota de venta en PDF."""
     v = _venta_o_404(venta_id)
     nombre = nombre_pdf_cliente(v["cliente"], f"Venta {v['numero']}")
     return responder_pdf(lambda escala: pdf.nota_venta(venta_id, escala), nombre)

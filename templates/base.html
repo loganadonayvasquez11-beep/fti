@@ -32,6 +32,7 @@
           <a href="{{ url_for('clientes.lista') }}" class="{{ 'on' if ep.startswith('clientes.') }}">{{ ico('users') }}<span>Clientes</span></a>
           <div class="nav-group">Operación</div>
           <a href="{{ url_for('ventas.lista') }}" class="{{ 'on' if ep.startswith('ventas.') and 'presupuesto' not in ep }}">{{ ico('cart') }}<span>Ventas</span>{% if n_pendientes %}<b class="pill">{{ n_pendientes }}</b>{% endif %}</a>
+          <a href="{{ url_for('ventas.nueva') }}" class="{{ 'on' if ep in ('ventas.nueva', 'ventas.carrito', 'ventas.confirmar') }}">{{ ico('plus') }}<span>Nueva venta</span></a>
           <a href="{{ url_for('ventas.presupuestos') }}" class="{{ 'on' if 'presupuesto' in ep }}">{{ ico('file') }}<span>Presupuestos</span></a>
           <a href="{{ url_for('deudas.lista') }}" class="{{ 'on' if ep.startswith('deudas.') }}">{{ ico('dollar') }}<span>Deudas</span></a>
           <div class="nav-group">Almacén</div>

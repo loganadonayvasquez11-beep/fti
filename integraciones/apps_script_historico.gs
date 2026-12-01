@@ -10,7 +10,7 @@ function enviarHistoricoDiario() {
   if (!appUrl || !destinatario || !token) {
     throw new Error("Configura APP_URL, DESTINO_GMAIL y DAILY_ARCHIVE_TOKEN en las propiedades del script.");
   }
-  if (!/^https:\/\//i.test(appUrl)) {
+  if (!/^https:\/\
     throw new Error("APP_URL debe usar HTTPS.");
   }
 

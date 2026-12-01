@@ -16,7 +16,8 @@
     <h2>Cliente y condiciones</h2>
     <div class="cols">
       <label>Cliente
-        <select name="cliente_id" required>
+        <input type="search" id="buscar-cliente" placeholder="Escribe el nombre del cliente..." autocomplete="off">
+        <select name="cliente_id" id="cliente" required>
           {% for c in clientes %}
           <option value="{{ c.id }}" {{ 'selected' if c.id == p.cliente_id }}>{{ c.nombre }}</option>
           {% endfor %}
@@ -63,7 +64,7 @@
     </div>
     <div class="table-wrap">
       <table class="stack lineas compacta">
-        <thead><tr><th>Producto</th><th>Cantidad</th><th>Unidad</th><th>Precio unitario</th><th class="r">Subtotal</th><th></th></tr></thead>
+        <thead><tr><th>Producto</th><th>Cantidad</th><th>Unidad</th><th>Precio unitario sin IVA</th><th class="r">Subtotal sin IVA</th><th></th></tr></thead>
         <tbody id="lineas-presupuesto">
           {% for l in lineas %}
           <tr class="linea" data-producto="{{ l.producto_id }}">
@@ -95,6 +96,7 @@
     <div class="total-box">
       <div><span>Subtotal</span><b id="total-subtotal">0,00</b></div>
       <div><span>Descuento (<span id="total-descuento-porcentaje">{{ p.descuento_porcentaje }}</span>%)</span><b id="total-descuento">0,00</b></div>
+      <div><span>IVA (16%)</span><b id="total-iva">0,00</b></div>
       <div class="grande"><span>Total</span><b id="total-final">0,00</b></div>
     </div>
     <div class="actions">
@@ -105,6 +107,7 @@
 </form>
 {% endblock %}
 {% block scripts %}
+<script src="{{ url_for('static', filename='js/cliente-search.js') }}"></script>
 <script>
 (() => {
   const cuerpo = document.getElementById('lineas-presupuesto');
@@ -124,10 +127,12 @@
     subtotal = Math.round(subtotal * 100) / 100;
     const descuentoPorcentaje = Number(document.getElementById('descuento').value) || 0;
     const descuento = Math.round((subtotal * descuentoPorcentaje / 100 + Number.EPSILON) * 100) / 100;
+    const iva = Math.round((Math.max(subtotal - descuento, 0) * 0.16 + Number.EPSILON) * 100) / 100;
     document.getElementById('total-subtotal').textContent = fmt(subtotal);
     document.getElementById('total-descuento').textContent = fmt(descuento);
+    document.getElementById('total-iva').textContent = fmt(iva);
     document.getElementById('total-descuento-porcentaje').textContent = descuentoPorcentaje;
-    document.getElementById('total-final').textContent = fmt(Math.max(subtotal - descuento, 0));
+    document.getElementById('total-final').textContent = fmt(Math.max(subtotal - descuento, 0) + iva);
   }
 
   function conectarFila(fila) {

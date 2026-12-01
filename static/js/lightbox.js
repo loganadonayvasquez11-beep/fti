@@ -1,5 +1,5 @@
-/* Visor de imágenes: al hacer clic en la foto de un producto (stock, pedidos para armar, nueva venta, carrito,
-   confirmación) se abre ampliada para ver el detalle. Se cierra con la X, con Esc o tocando fuera de la imagen. */
+
+
 (() => {
   const fondo = document.createElement('div');
   fondo.className = 'lb-fondo';
@@ -25,7 +25,7 @@
     document.body.style.overflow = '';
   }
 
-  // Captura: se atiende antes que otros clics (p. ej. el clic en la fila que marca el producto en Nueva venta).
+
   document.addEventListener('click', e => {
     const foto = e.target.closest('img.pfoto, img.producto-miniatura');
     if (foto && !fondo.contains(foto)) { e.preventDefault(); e.stopPropagation(); abrir(foto); return; }

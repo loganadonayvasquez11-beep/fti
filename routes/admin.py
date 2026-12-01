@@ -1,4 +1,3 @@
-"""Módulos del administrador: cartera de vendedores, configuración, reportes y auditoría."""
 import calendar
 from flask import Blueprint, current_app, g, redirect, render_template, request, url_for, send_file, abort
 from werkzeug.security import generate_password_hash
@@ -32,11 +31,9 @@ def _historial_filtro_actual():
     return tipo
 
 
-# ============================================================ cartera de vendedores
 @bp.route("/vendedores")
 @roles_required("admin")
 def vendedores():
-    """Cartera del admin: todos sus vendedores con cifras de clientes, ventas y deuda por cobrar."""
     mes = hoy()[:7]
     filas = query(
         """SELECT u.*,
@@ -58,7 +55,6 @@ def vendedores():
 @bp.route("/vendedores/nuevo", methods=["GET", "POST"])
 @roles_required("admin")
 def vendedor_nuevo():
-    """Agrega un vendedor a la cartera del admin."""
     if request.method == "POST":
         f = request.form
         usuario = f.get("usuario", "").strip().lower()
@@ -85,19 +81,16 @@ def vendedor_nuevo():
 
 
 def _tipo_vendedor(f):
-    """Lee el tipo de vendedor del formulario: 'especial' o 'normal' (cualquier otro valor = normal)."""
     return "especial" if f.get("tipo_vendedor") == "especial" else "normal"
 
 
 def _vendedor_o_none(vid):
-    """Busca un usuario con rol vendedor."""
     return query("SELECT * FROM usuarios WHERE id = ? AND rol = 'vendedor'", (vid,), one=True)
 
 
 @bp.route("/vendedores/<int:vid>")
 @roles_required("admin")
 def vendedor_detalle(vid):
-    """Ficha del vendedor: sus clientes, sus deudores con saldo y sus ventas recientes."""
     u = _vendedor_o_none(vid)
     if u is None:
         return redirect(url_for("admin.vendedores"))
@@ -118,7 +111,6 @@ def vendedor_detalle(vid):
 @bp.route("/vendedores/<int:vid>/editar", methods=["GET", "POST"])
 @roles_required("admin")
 def vendedor_editar(vid):
-    """Edita datos del vendedor y, opcionalmente, le cambia la clave."""
     u = _vendedor_o_none(vid)
     if u is None:
         return redirect(url_for("admin.vendedores"))
@@ -147,7 +139,6 @@ def vendedor_editar(vid):
 @bp.route("/vendedores/<int:vid>/estado", methods=["POST"])
 @roles_required("admin")
 def vendedor_estado(vid):
-    """Gestiona el estado del vendedor y, si se solicita, traspasa su cartera."""
     u = _vendedor_o_none(vid)
     if u is None:
         return redirect(url_for("admin.vendedores"))
@@ -197,11 +188,9 @@ def vendedor_estado(vid):
     return redirect(url_for("admin.vendedor_detalle", vid=vid))
 
 
-# =============================================================== configuración
 @bp.route("/configuracion", methods=["GET", "POST"])
 @roles_required("admin")
 def configuracion():
-    """Datos de la empresa y reglas generales (todo se factura en dólares)."""
     if request.method == "POST":
         f = request.form
         for clave in ("empresa_nombre", "empresa_rif", "empresa_direccion", "empresa_telefono"):
@@ -216,7 +205,6 @@ def configuracion():
     return render_template("admin/configuracion.html", cfg=cfg)
 
 
-# ==================================================================== reportes
 MESES_REPORTE = (
     "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
     "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre",
@@ -343,7 +331,6 @@ def _reportes_serie(desde, hasta, pagos):
 @bp.route("/reportes")
 @roles_required("admin")
 def reportes():
-    """Panel financiero con ventas por fecha de venta y pagos por fecha de recepción."""
     modo, anio, mes, dia, fecha_desde, fecha_hasta = _reportes_periodo()
     desde, hasta = fecha_desde.isoformat(), fecha_hasta.isoformat()
     inicio_anio, fin_anio = f"{anio}-01-01", f"{anio}-12-31"
@@ -447,11 +434,9 @@ def kpis():
     )
 
 
-# =================================================================== auditoría
 @bp.route("/auditoria")
 @roles_required("admin")
 def auditoria():
-    """Auditoría por período; por defecto muestra los últimos siete días."""
     desde = request.args.get("desde") or (datetime.strptime(hoy(), "%Y-%m-%d") - timedelta(days=6)).strftime("%Y-%m-%d")
     hasta = request.args.get("hasta") or hoy()
     filas = query("""SELECT a.*, u.nombre AS usuario FROM auditoria a LEFT JOIN usuarios u ON u.id = a.usuario_id
@@ -459,10 +444,8 @@ def auditoria():
     return render_template("admin/auditoria.html", filas=filas, desde=desde, hasta=hasta)
 
 
-# =========================================================== archivos históricos
 
 def _historial_anios():
-    """Lista los años con actividad en la base para navegar por período."""
     consulta = """
         SELECT DISTINCT substr(fecha,1,4) AS anio
         FROM (
@@ -481,7 +464,6 @@ def _historial_anios():
 
 
 def _historial_meses(anio):
-    """Devuelve los meses con actividad del año y el total vendido acumulado."""
     nombres_meses = (
         "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
         "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre",
@@ -525,7 +507,6 @@ def _historial_meses(anio):
 
 
 def _historial_dias(periodo):
-    """Devuelve los días del mes con ventas o actividad para navegar por el mes."""
     actividad = query(
         """
         SELECT substr(fecha,1,10) AS dia,tipo
@@ -584,7 +565,6 @@ def _historial_dias(periodo):
 
 
 def _historial_cobros(desde, hasta):
-    """Lista ventas de contado pagadas y abonos según la fecha real del cobro."""
     return query(
         """SELECT fecha, cliente, cliente_id, vendedor_id, vendedor, registrado_por, tipo, referencia,
                   monto_usd, metodo, anulado, venta_id, deuda_id, abono_id
@@ -622,7 +602,6 @@ def _historial_cobros(desde, hasta):
 
 
 def _historial_detalle_periodo(desde_fecha, hasta_fecha):
-    """Consulta ventas, cobros y demás actividad registrada dentro de un período."""
     desde_fecha = desde_fecha[:10]
     hasta_fecha = hasta_fecha[:10]
     movs = query(
@@ -674,7 +653,6 @@ def _historial_detalle_periodo(desde_fecha, hasta_fecha):
 
 
 def _historial_detalle(fecha):
-    """Consulta la actividad de un día."""
     return _historial_detalle_periodo(fecha, fecha)
 
 

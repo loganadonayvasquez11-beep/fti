@@ -1,6 +1,6 @@
 {% extends 'base.html' %}
 {% block titulo %}{{ 'Presupuestos del equipo' if admin else 'Mis presupuestos' }}{% endblock %}
-{% block acciones %}<a class="btn primary" href="{{ url_for('ventas.nueva') }}">Crear presupuesto</a>{% endblock %}
+{% block acciones %}<a class="btn primary" href="{{ url_for('ventas.nueva') }}">{{ 'Nueva venta / presupuesto' if admin else 'Crear presupuesto' }}</a>{% endblock %}
 {% block contenido %}
 <section class="card">
   {% if admin %}
@@ -46,7 +46,7 @@
         </td>
         <td data-label="Actualizado">{{ p.actualizado|fechahora }}</td>
         <td data-label="Forma de pago">{{ 'Crédito' if p.tipo_pago == 'credito' else 'Contado' }}</td>
-        <td data-label="Total" class="r">{{ p.total|money('USD') }}</td>
+        <td data-label="Total" class="r">{{ p.total|money('USD') }}<br><small class="muted">IVA ({{ p.iva_porcentaje }}%): {{ p.iva|money('USD') }}</small></td>
         <td data-label="Acciones"><div class="actions">
           <a class="btn sm" href="{{ url_for('ventas.presupuesto_guardado_pdf', presupuesto_id=p.id) }}">PDF</a>
           {% if admin %}

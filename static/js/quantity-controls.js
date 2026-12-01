@@ -1,4 +1,4 @@
-/* Increment/decrement controls for editable sale quantities. */
+
 (() => {
   document.querySelectorAll('[data-quantity-control]').forEach(control => {
     const input = control.querySelector('input[type="number"]');

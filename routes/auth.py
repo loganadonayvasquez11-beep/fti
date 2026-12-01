@@ -1,4 +1,3 @@
-"""Inicio y cierre de sesión, y cambio de clave del usuario."""
 import secrets
 
 from flask import Blueprint, g, redirect, render_template, request, session, url_for
@@ -13,7 +12,6 @@ bp = Blueprint("auth", __name__)
 
 @bp.route("/login", methods=["GET", "POST"])
 def login():
-    """Muestra el formulario de acceso y valida usuario y clave."""
     if g.get("user"):
         return redirect(url_for("panel.inicio"))
     if request.method == "POST":
@@ -21,13 +19,12 @@ def login():
         clave = request.form.get("clave", "")
         u = query("SELECT * FROM usuarios WHERE usuario = ?", (usuario,), one=True)
         if u and u["activo"] and check_password_hash(u["clave_hash"], clave):
-            session.clear()                                  # evita fijación de sesión
+            session.clear()
             session["uid"] = u["id"]
             session["csrf"] = secrets.token_hex(16)
             g.user = u
             audit("login", usuario)
             destino = request.args.get("next", "")
-            # solo se aceptan rutas internas para evitar redirecciones a sitios externos
             if destino.startswith("/") and not destino.startswith("//"):
                 return redirect(destino)
             return redirect(url_for("panel.inicio"))
@@ -37,7 +34,6 @@ def login():
 
 @bp.route("/logout", methods=["POST"])
 def logout():
-    """Cierra la sesión actual."""
     session.clear()
     return redirect(url_for("auth.login"))
 
@@ -45,7 +41,6 @@ def logout():
 @bp.route("/cuenta", methods=["GET", "POST"])
 @login_required
 def cuenta():
-    """Permite al usuario cambiar su propia clave."""
     if request.method == "POST":
         actual = request.form.get("actual", "")
         nueva = request.form.get("nueva", "")

@@ -1,4 +1,3 @@
-"""Panel principal (dashboard) para admin y vendedor."""
 from flask import Blueprint, g, render_template
 
 from services import listar_cobros_periodo, resumen_panel
@@ -10,14 +9,12 @@ bp = Blueprint("panel", __name__)
 @bp.route("/")
 @login_required
 def inicio():
-    """Muestra las cifras clave: ventas del mes, por cobrar, vencidas, pendientes y stock bajo."""
     return render_template("panel.html", r=resumen_panel(g.user))
 
 
 @bp.route("/cobros/mes")
 @login_required
 def cobros_mes():
-    """Muestra el detalle de los cobros recibidos durante el mes actual."""
     fecha_hoy = hoy()
     desde = fecha_hoy[:7] + "-01"
     vendedor_id = g.user["id"] if g.user["rol"] != "admin" else None

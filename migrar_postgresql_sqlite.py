@@ -1,4 +1,3 @@
-"""Copia una base PostgreSQL existente a un archivo SQLite nuevo."""
 import os
 import sqlite3
 import uuid
@@ -72,7 +71,6 @@ def _tabla_sqlite_vacia(connection):
 
 
 def migrate_postgresql_to_sqlite(source_url, destination_path):
-    """Migra todas las tablas conocidas sin alterar PostgreSQL ni pisar datos SQLite."""
     if destination_path == ":memory:":
         raise ValueError("La migración requiere un archivo SQLite persistente.")
 

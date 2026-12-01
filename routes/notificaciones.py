@@ -1,4 +1,3 @@
-"""Suscripción y bandeja de notificaciones del navegador."""
 from flask import Blueprint, current_app, g, jsonify, request
 
 from db import query

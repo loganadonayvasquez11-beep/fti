@@ -1,8 +1,3 @@
-"""Lógica de negocio: ventas, aprobación, stock, deudas y abonos.
-
-Todas las funciones que modifican datos lanzan ValueError con un mensaje
-en español cuando una regla de negocio no se cumple; las rutas lo muestran al usuario.
-"""
 import re
 from datetime import datetime, timedelta
 from decimal import Decimal, ROUND_HALF_UP
@@ -13,16 +8,15 @@ from db import get_db, query
 
 from utils import ahora, hoy, parse_decimal_input, sumar_dias, to_float, to_int
 
+IVA_PORCENTAJE = 16
 
-# =================================================================== config
+
 def get_config(clave, defecto=""):
-    """Lee un parámetro de la tabla de configuración."""
     fila = query("SELECT valor FROM configuracion WHERE clave = ?", (clave,), one=True)
     return fila["valor"] if fila and fila["valor"] is not None else defecto
 
 
 def set_config(clave, valor):
-    """Guarda (o actualiza) un parámetro de configuración."""
     db = get_db()
     db.execute(
         "INSERT INTO configuracion(clave, valor) VALUES (?, ?) "
@@ -33,12 +27,10 @@ def set_config(clave, valor):
 
 
 def tasa_actual():
-    """El sistema factura solo en dólares: no hay conversión, la tasa siempre es 1."""
     return 1.0
 
 
 def audit(accion, detalle=""):
-    """Registra una acción en la auditoría con el usuario actual y guarda de inmediato."""
     db = get_db()
     uid = g.user["id"] if g.get("user") else None
     db.execute(
@@ -49,12 +41,10 @@ def audit(accion, detalle=""):
 
 
 def a_usd(monto, moneda, tasa):
-    """Todo se maneja en dólares: solo redondea el monto (moneda y tasa se conservan por compatibilidad)."""
     return round(monto, 2)
 
 
 def total_cobrado_periodo(desde, hasta, vendedor_id=None):
-    """Suma cobros recibidos por fecha de pago, no por fecha de creación de la venta."""
     filtro_venta = ""
     filtro_deuda = ""
     args = [desde, hasta]
@@ -83,7 +73,6 @@ def total_cobrado_periodo(desde, hasta, vendedor_id=None):
 
 
 def listar_cobros_periodo(desde, hasta, vendedor_id=None):
-    """Lista las ventas de contado pagadas y los abonos válidos recibidos en un período."""
     filtro_venta = ""
     filtro_deuda = ""
     args = [desde, hasta]
@@ -127,9 +116,7 @@ def listar_cobros_periodo(desde, hasta, vendedor_id=None):
     )
 
 
-# ============================================================ reglas de vendedor
 def msg_sin_stock(vendedor_id, nombre, stock):
-    """Mensaje de falta de existencia. El vendedor normal NO ve cantidades: solo si se agotó o no alcanza."""
     if es_vendedor_especial(vendedor_id):
         return f"Stock insuficiente de «{nombre}» (disponible: {stock:g})."
     if stock <= 0:
@@ -138,18 +125,15 @@ def msg_sin_stock(vendedor_id, nombre, stock):
 
 
 def es_vendedor_especial(vendedor_id):
-    """True si el vendedor especial puede aprobar ventas y armar pedidos."""
     fila = query("SELECT tipo_vendedor FROM usuarios WHERE id = ?", (vendedor_id,), one=True)
     return bool(fila) and fila["tipo_vendedor"] == "especial"
 
 
 def precio_lista(prod):
-    """Precio base mayor de un producto en dólares."""
     return round(prod["precio_mayor_usd"], 2)
 
 
 def _lineas_carrito(borrador, carrito):
-    """Calcula las líneas actuales del carrito sin guardar ni modificar existencias."""
     db = get_db()
     lineas = []
     for pid, cant in carrito.items():
@@ -193,22 +177,24 @@ def _monto_descuento(subtotal, porcentaje):
     )
 
 
+def _monto_iva(base_imponible):
+    return float(
+        (Decimal(str(base_imponible)) * Decimal(IVA_PORCENTAJE) / Decimal(100)).quantize(
+            Decimal("0.01"), rounding=ROUND_HALF_UP
+        )
+    )
+
+
 def _totales_presupuesto(borrador, lineas):
     subtotal = round(sum(l["subtotal"] for l in lineas), 2)
     descuento_porcentaje = _descuento_porcentaje(borrador.get("descuento_porcentaje"))
     descuento = _monto_descuento(subtotal, descuento_porcentaje)
-    total = round(subtotal - descuento, 2)
-    return subtotal, descuento_porcentaje, descuento, total
+    iva = _monto_iva(subtotal - descuento)
+    total = round(subtotal - descuento + iva, 2)
+    return subtotal, descuento_porcentaje, descuento, iva, total
 
 
 def resumen_venta(vendedor_id, borrador, carrito, permitir_cliente_otro_vendedor=False):
-    """Calcula SIN guardar lo que sería la venta (para la pantalla de confirmación).
-
-    borrador: dict con cliente_id, tipo_pago, metodo_pago, cuota_inicial,
-              descuento_porcentaje, nota y precios {producto_id: precio escrito a mano}.
-    carrito : {producto_id: cantidad}.
-    Lanza ValueError si falta algo (cliente, productos).
-    """
     db = get_db()
     sql_cliente = "SELECT * FROM clientes WHERE id = ? AND activo = 1"
     args_cliente = [to_int(borrador.get("cliente_id"))]
@@ -224,7 +210,7 @@ def resumen_venta(vendedor_id, borrador, carrito, permitir_cliente_otro_vendedor
         raise ValueError("Selecciona una forma de pago válida.")
     tasa = tasa_actual()
     lineas = _lineas_carrito(borrador, carrito)
-    subtotal, descuento_porcentaje, descuento, total = _totales_presupuesto(borrador, lineas)
+    subtotal, descuento_porcentaje, descuento, iva, total = _totales_presupuesto(borrador, lineas)
     total_usd = a_usd(total, moneda, tasa)
     cuota = round(parse_decimal_input(borrador.get("cuota_inicial"), "La cuota inicial", 0), 2) if tipo_pago == "credito" else 0.0
     if cuota > total + 0.005:
@@ -232,7 +218,8 @@ def resumen_venta(vendedor_id, borrador, carrito, permitir_cliente_otro_vendedor
     return {
         "cliente": cliente, "lineas": lineas, "tipo_pago": tipo_pago,
         "moneda": moneda, "tasa": tasa, "subtotal": subtotal,
-        "descuento_porcentaje": descuento_porcentaje, "descuento": descuento, "total": total,
+        "descuento_porcentaje": descuento_porcentaje, "descuento": descuento,
+        "iva": iva, "iva_porcentaje": IVA_PORCENTAJE, "total": total,
         "total_usd": total_usd, "cuota_inicial": cuota, "metodo_pago": borrador.get("metodo_pago", ""),
         "nota": borrador.get("nota", ""),
         "dias": dias_credito_para(cliente, total_usd) if tipo_pago == "credito" else 0,
@@ -241,13 +228,11 @@ def resumen_venta(vendedor_id, borrador, carrito, permitir_cliente_otro_vendedor
 
 
 def resumen_presupuesto(vendedor_id, borrador, carrito, permitir_cliente_otro_vendedor=False):
-    """Calcula los datos completos de una venta para un presupuesto, sin modificar stock."""
     return resumen_venta(vendedor_id, borrador, carrito, permitir_cliente_otro_vendedor)
 
 
 def guardar_presupuesto(vendedor_id, borrador, carrito, presupuesto_id=None,
                         permitir_cliente_otro_vendedor=False):
-    """Crea o actualiza un presupuesto del vendedor sin reservar ni descontar stock."""
     resumen = resumen_presupuesto(
         vendedor_id, borrador, carrito, permitir_cliente_otro_vendedor
     )
@@ -258,12 +243,12 @@ def guardar_presupuesto(vendedor_id, borrador, carrito, presupuesto_id=None,
             cur = db.execute(
                 """INSERT INTO presupuestos
                    (vendedor_id, cliente_id, creado, actualizado, tipo_pago, metodo_pago,
-                    cuota_inicial, subtotal, descuento_porcentaje, descuento, total, nota)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    cuota_inicial, subtotal, descuento_porcentaje, descuento, iva, iva_porcentaje, total, nota)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (vendedor_id, resumen["cliente"]["id"], ahora_txt, ahora_txt,
                  resumen["tipo_pago"], resumen["metodo_pago"], resumen["cuota_inicial"],
                  resumen["subtotal"], resumen["descuento_porcentaje"], resumen["descuento"],
-                 resumen["total"],
+                 resumen["iva"], resumen["iva_porcentaje"], resumen["total"],
                  resumen["nota"].strip()),
             )
             presupuesto_id = cur.lastrowid
@@ -277,11 +262,11 @@ def guardar_presupuesto(vendedor_id, borrador, carrito, presupuesto_id=None,
             db.execute(
                 """UPDATE presupuestos SET cliente_id = ?, actualizado = ?, tipo_pago = ?,
                    metodo_pago = ?, cuota_inicial = ?, subtotal = ?, descuento_porcentaje = ?,
-                   descuento = ?, total = ?, nota = ?
+                   descuento = ?, iva = ?, iva_porcentaje = ?, total = ?, nota = ?
                    WHERE id = ? AND vendedor_id = ? AND venta_id IS NULL""",
                 (resumen["cliente"]["id"], ahora_txt, resumen["tipo_pago"], resumen["metodo_pago"],
                  resumen["cuota_inicial"], resumen["subtotal"], resumen["descuento_porcentaje"],
-                 resumen["descuento"], resumen["total"], resumen["nota"].strip(),
+                 resumen["descuento"], resumen["iva"], resumen["iva_porcentaje"], resumen["total"], resumen["nota"].strip(),
                  presupuesto_id, vendedor_id),
             )
             db.execute("DELETE FROM presupuesto_detalles WHERE presupuesto_id = ?", (presupuesto_id,))
@@ -300,7 +285,6 @@ def guardar_presupuesto(vendedor_id, borrador, carrito, presupuesto_id=None,
 
 
 def presupuesto_vendedor(presupuesto_id, vendedor_id):
-    """Devuelve un presupuesto con sus líneas si pertenece al vendedor."""
     db = get_db()
     presupuesto = db.execute(
         """SELECT p.*, c.nombre AS cliente, c.documento, c.telefono, c.direccion
@@ -320,7 +304,6 @@ def presupuesto_vendedor(presupuesto_id, vendedor_id):
 
 
 def resumen_presupuesto_guardado(presupuesto_id, vendedor_id):
-    """Construye los datos para PDF a partir de un presupuesto guardado."""
     guardado = presupuesto_vendedor(presupuesto_id, vendedor_id)
     if guardado is None:
         return None
@@ -343,13 +326,13 @@ def resumen_presupuesto_guardado(presupuesto_id, vendedor_id):
         ) if p["tipo_pago"] == "credito" else 0,
         "cuota_inicial": p["cuota_inicial"], "metodo_pago": p["metodo_pago"],
         "subtotal": p["subtotal"], "descuento_porcentaje": p["descuento_porcentaje"],
-        "descuento": p["descuento"], "total": p["total"],
+        "descuento": p["descuento"], "iva": p["iva"], "iva_porcentaje": p["iva_porcentaje"],
+        "total": p["total"],
         "moneda": "USD", "nota": p["nota"] or "",
     }
 
 
 def eliminar_presupuesto(presupuesto_id, vendedor_id):
-    """Elimina definitivamente un presupuesto aún no convertido en compra."""
     db = get_db()
     with db:
         cur = db.execute(
@@ -362,12 +345,11 @@ def eliminar_presupuesto(presupuesto_id, vendedor_id):
 
 
 def marcar_presupuesto_convertido(presupuesto_id, vendedor_id, venta_id, cuota_inicial=0):
-    """Marca la conversión y elimina el presupuesto de la lista de presupuestos."""
     db = get_db()
     with db:
         venta = db.execute(
             """SELECT cliente_id, tipo_pago, metodo_pago, subtotal, descuento_porcentaje,
-                      descuento, total, nota
+                      descuento, iva, iva_porcentaje, total, nota
                  FROM ventas WHERE id = ? AND vendedor_id = ?""",
             (venta_id, vendedor_id),
         ).fetchone()
@@ -376,12 +358,13 @@ def marcar_presupuesto_convertido(presupuesto_id, vendedor_id, venta_id, cuota_i
         cur = db.execute(
             """UPDATE presupuestos
                   SET venta_id = ?, cliente_id = ?, tipo_pago = ?, metodo_pago = ?,
-                      cuota_inicial = ?, subtotal = ?, descuento = ?, total = ?, nota = ?,
+                      cuota_inicial = ?, subtotal = ?, descuento = ?, iva = ?, iva_porcentaje = ?, total = ?, nota = ?,
                       actualizado = ?, descuento_porcentaje = ?
                WHERE id = ? AND vendedor_id = ? AND venta_id IS NULL
             """,
             (venta_id, venta["cliente_id"], venta["tipo_pago"], venta["metodo_pago"],
-             cuota_inicial, venta["subtotal"], venta["descuento"], venta["total"],
+             cuota_inicial, venta["subtotal"], venta["descuento"], venta["iva"],
+             venta["iva_porcentaje"], venta["total"],
              venta["nota"], ahora(), venta["descuento_porcentaje"], presupuesto_id, vendedor_id),
         )
         if cur.rowcount != 1:
@@ -391,10 +374,6 @@ def marcar_presupuesto_convertido(presupuesto_id, vendedor_id, venta_id, cuota_i
 
 
 def dias_credito_automatico(total_usd):
-    """Plazo de pago por defecto según el monto de la venta en USD.
-
-    Menos de 250 $ → 15 días; menos de 600 $ → 20 días; 600 $ o más → 30 días.
-    """
     if total_usd < 250:
         return 15
     if total_usd < 600:
@@ -403,23 +382,18 @@ def dias_credito_automatico(total_usd):
 
 
 def dias_credito_para(cliente, total_usd):
-    """Días de crédito de una venta: los que el admin fijó al cliente, o los automáticos por monto."""
     fijos = to_int(cliente["dias_credito"])
     return fijos if fijos > 0 else dias_credito_automatico(total_usd)
 
 
-# ===================================================================== stock
 def stock_alerta_defecto():
-    """Alerta mínima general de stock (se aplica a los productos que no tienen mínimo propio)."""
     return max(to_float(get_config("stock_alerta_defecto", "10"), 10.0), 0.0)
 
 
-# Mínimo efectivo de un producto: el suyo si lo tiene; si no, la alerta general (parámetro ?).
 SQL_MINIMO_EFECTIVO = "COALESCE(NULLIF(stock_minimo, 0), ?)"
 
 
 def productos_en_alerta(limite=None):
-    """Productos activos cuyo stock llegó o bajó de su mínimo de alerta, del más crítico al menos."""
     sql = ("SELECT id, codigo, nombre, stock, unidad, " + SQL_MINIMO_EFECTIVO + " AS minimo "
            "FROM productos WHERE activo = 1 AND stock <= " + SQL_MINIMO_EFECTIVO + " ORDER BY stock ASC")
     d = stock_alerta_defecto()
@@ -431,11 +405,6 @@ def productos_en_alerta(limite=None):
 
 
 def mover_stock(db, producto_id, cantidad, tipo, motivo="", venta_id=None, usuario_id=None):
-    """Aplica un movimiento al almacén central y conserva su registro histórico.
-
-    cantidad lleva signo: positivo = entra, negativo = sale.
-    No hace commit (lo hace quien la llama dentro de su transacción).
-    """
     prod = db.execute("SELECT nombre, stock FROM productos WHERE id = ?", (producto_id,)).fetchone()
     if prod is None:
         raise ValueError("Producto no encontrado.")
@@ -443,9 +412,9 @@ def mover_stock(db, producto_id, cantidad, tipo, motivo="", venta_id=None, usuar
     if nuevo < 0:
         raise ValueError(f"Stock insuficiente de «{prod['nombre']}» (disponible: {prod['stock']:g}).")
     db.execute("UPDATE productos SET stock = ? WHERE id = ?", (nuevo, producto_id))
-    if tipo == "salida":          # una venta aprobada suma a 'vendidos'
+    if tipo == "salida":
         db.execute("UPDATE productos SET vendidos = vendidos + ? WHERE id = ?", (-cantidad, producto_id))
-    elif tipo == "devolucion":    # anular una venta resta de 'vendidos'
+    elif tipo == "devolucion":
         db.execute("UPDATE productos SET vendidos = MAX(vendidos - ?, 0) WHERE id = ?", (cantidad, producto_id))
     db.execute(
         """INSERT INTO movimientos_stock
@@ -456,12 +425,6 @@ def mover_stock(db, producto_id, cantidad, tipo, motivo="", venta_id=None, usuar
 
 
 def registrar_movimiento_manual(producto_id, tipo, cantidad, motivo, usuario_id):
-    """Entrada, ajuste o merma hecha a mano por el admin.
-
-    - entrada: suma la cantidad.
-    - merma: resta la cantidad.
-    - ajuste: fija el stock a la cantidad indicada (conteo físico).
-    """
     db = get_db()
     prod = db.execute("SELECT stock FROM productos WHERE id = ?", (producto_id,)).fetchone()
     if prod is None:
@@ -480,9 +443,7 @@ def registrar_movimiento_manual(producto_id, tipo, cantidad, motivo, usuario_id)
         mover_stock(db, producto_id, delta, tipo, motivo, None, usuario_id)
 
 
-# ==================================================================== ventas
 def saldo_cliente_usd(cliente_id):
-    """Deuda viva del cliente (activas + pendientes de aprobación) en USD."""
     fila = query(
         "SELECT COALESCE(SUM(saldo_usd), 0) AS s FROM v_deudas "
         "WHERE cliente_id = ? AND estado IN ('activa', 'pendiente')",
@@ -492,19 +453,6 @@ def saldo_cliente_usd(cliente_id):
 
 
 def crear_venta(vendedor_id, form, items, permitir_cliente_otro_vendedor=False):
-    """Registra una venta nueva hecha por un vendedor.
-
-    form  : dict con cliente_id, tipo_pago, metodo_pago, cuota_inicial,
-            descuento y nota (los días de crédito se calculan solos).
-    items : lista de dicts {producto_id, cantidad, precio}.
-
-    Reglas:
-      - Contado: queda aprobada y pagada al instante y descuenta el stock
-        (salvo que la configuración exija aprobación del admin).
-      - Crédito: queda PENDIENTE, crea una deuda pendiente y NO toca el stock
-        hasta que el admin la apruebe.
-    Devuelve el id de la venta creada.
-    """
     db = get_db()
 
     sql_cliente = "SELECT * FROM clientes WHERE id = ? AND activo = 1"
@@ -552,7 +500,6 @@ def crear_venta(vendedor_id, form, items, permitir_cliente_otro_vendedor=False):
     if not lineas:
         raise ValueError("Agrega al menos un producto a la venta.")
 
-    # Se valida que el almacén tenga existencia (aunque en crédito no se descuente aún)
     for pid, cant in pedido.items():
         p = db.execute("SELECT nombre, stock FROM productos WHERE id = ?", (pid,)).fetchone()
         if cant > p["stock"] + 1e-9:
@@ -561,14 +508,12 @@ def crear_venta(vendedor_id, form, items, permitir_cliente_otro_vendedor=False):
     subtotal = round(sum(l["subtotal"] for l in lineas), 2)
     descuento_porcentaje = _descuento_porcentaje(form.get("descuento_porcentaje"))
     descuento = _monto_descuento(subtotal, descuento_porcentaje)
-    total = round(subtotal - descuento, 2)
+    iva = _monto_iva(subtotal - descuento)
+    total = round(subtotal - descuento + iva, 2)
     total_usd = a_usd(total, moneda, tasa)
 
-    # El plazo de crédito NO lo escribe el vendedor: lo fija el sistema según el monto
-    # (o el admin en la ficha del cliente) y solo el admin puede cambiarlo después.
     dias = dias_credito_para(cliente, total_usd) if tipo_pago == "credito" else 0
 
-    # La forma de pago y las condiciones pertenecen a esta venta, no al cliente.
     cuota_inicial = round(parse_decimal_input(form.get("cuota_inicial"), "La cuota inicial", 0), 2) if tipo_pago == "credito" else 0.0
     if cuota_inicial > total + 0.005:
         raise ValueError("La cuota inicial no puede superar el total de la venta.")
@@ -584,11 +529,11 @@ def crear_venta(vendedor_id, form, items, permitir_cliente_otro_vendedor=False):
         cur = db.execute(
             """INSERT INTO ventas
                (fecha, cliente_id, vendedor_id, tipo_pago, dias_credito, moneda, tasa,
-                metodo_pago, subtotal, descuento_porcentaje, descuento, total, total_usd, estado, pagada, nota,
+                metodo_pago, subtotal, descuento_porcentaje, descuento, iva, iva_porcentaje, total, total_usd, estado, pagada, nota,
                 fecha_aprobacion)
-               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
             (ahora(), cliente["id"], vendedor_id, tipo_pago, dias, moneda, tasa,
-             form.get("metodo_pago", "").strip(), subtotal, descuento_porcentaje, descuento,
+             form.get("metodo_pago", "").strip(), subtotal, descuento_porcentaje, descuento, iva, IVA_PORCENTAJE,
              total, total_usd, estado,
              1 if auto else 0, form.get("nota", "").strip(), ahora() if auto else None),
         )
@@ -602,10 +547,10 @@ def crear_venta(vendedor_id, form, items, permitir_cliente_otro_vendedor=False):
                 (venta_id, l["producto_id"], l["cantidad"], l["precio_lista"],
                  l["precio_unit"], l["modificado"], l["subtotal"]),
             )
-        if auto:   # contado automático: sale del stock de una vez
+        if auto:
             for pid, cant in pedido.items():
                 mover_stock(db, pid, -cant, "salida", f"Venta V-{venta_id:06d}", venta_id, vendedor_id)
-        if tipo_pago == "credito":   # nace la deuda, pendiente hasta que el admin apruebe
+        if tipo_pago == "credito":
             db.execute(
                 """INSERT INTO deudas (cliente_id, vendedor_id, venta_id, concepto, monto_usd, fecha,
                    dias_credito, vencimiento, estado, creado_por)
@@ -633,7 +578,6 @@ def crear_venta(vendedor_id, form, items, permitir_cliente_otro_vendedor=False):
 
 
 def editar_venta_pendiente(venta_id, vendedor_id, items, descuento_porcentaje, nota, admin=False, fecha_compra=None):
-    """Actualiza una venta pendiente o, para el admin, una venta aprobada."""
     db = get_db()
     fecha_compra_nueva = None
     if fecha_compra:
@@ -704,7 +648,8 @@ def editar_venta_pendiente(venta_id, vendedor_id, items, descuento_porcentaje, n
         subtotal = round(sum(linea["subtotal"] for linea in lineas), 2)
         descuento_porcentaje = _descuento_porcentaje(descuento_porcentaje)
         descuento = _monto_descuento(subtotal, descuento_porcentaje)
-        total = round(subtotal - descuento, 2)
+        iva = _monto_iva(subtotal - descuento)
+        total = round(subtotal - descuento + iva, 2)
         total_usd = a_usd(total, venta["moneda"], venta["tasa"])
 
         deuda = db.execute("SELECT * FROM deudas WHERE venta_id = ?", (venta_id,)).fetchone()
@@ -734,9 +679,10 @@ def editar_venta_pendiente(venta_id, vendedor_id, items, descuento_porcentaje, n
                 )
 
         db.execute(
-            """UPDATE ventas SET subtotal = ?, descuento_porcentaje = ?, descuento = ?, total = ?, total_usd = ?,
+            """UPDATE ventas SET subtotal = ?, descuento_porcentaje = ?, descuento = ?, iva = ?, iva_porcentaje = ?,
+               total = ?, total_usd = ?,
                dias_credito = ?, nota = ?, fecha = COALESCE(?, fecha) WHERE id = ?""",
-            (subtotal, descuento_porcentaje, descuento, total, total_usd, dias_credito, (nota or "").strip(),
+            (subtotal, descuento_porcentaje, descuento, iva, IVA_PORCENTAJE, total, total_usd, dias_credito, (nota or "").strip(),
              fecha_compra_nueva, venta_id),
         )
         if venta["estado"] == "aprobada":
@@ -797,7 +743,6 @@ def editar_venta_pendiente(venta_id, vendedor_id, items, descuento_porcentaje, n
 
 
 def _detalles_agrupados(db, venta_id):
-    """Cantidad total por producto de una venta (suma líneas repetidas)."""
     filas = db.execute(
         "SELECT producto_id, SUM(cantidad) AS cant FROM venta_detalles WHERE venta_id = ? GROUP BY producto_id",
         (venta_id,),
@@ -806,7 +751,6 @@ def _detalles_agrupados(db, venta_id):
 
 
 def aprobar_venta(venta_id, admin_id):
-    """El admin aprueba una venta pendiente: descuenta stock y activa la deuda (o marca el contado como pagado)."""
     db = get_db()
     v = db.execute("SELECT * FROM ventas WHERE id = ?", (venta_id,)).fetchone()
     if v is None:
@@ -834,7 +778,6 @@ def aprobar_venta(venta_id, admin_id):
 
 
 def rechazar_venta(venta_id, admin_id, motivo):
-    """El admin rechaza una venta pendiente: no toca el stock y anula la deuda pendiente."""
     db = get_db()
     v = db.execute("SELECT * FROM ventas WHERE id = ?", (venta_id,)).fetchone()
     if v is None or v["estado"] != "pendiente":
@@ -853,12 +796,6 @@ def rechazar_venta(venta_id, admin_id, motivo):
 
 
 def anular_venta(venta_id, admin_id, motivo):
-    """Anula una venta aprobada de forma coherente y conserva todo el historial.
-
-    En una única transacción devuelve el stock, marca como anulados los abonos
-    activos de las deudas de esa venta, anula las deudas y la venta. Los abonos
-    no se borran: quedan visibles como anulados y no cuentan para el saldo.
-    """
     db = get_db()
     v = db.execute("SELECT * FROM ventas WHERE id = ?", (venta_id,)).fetchone()
     if v is None or v["estado"] != "aprobada":
@@ -869,10 +806,8 @@ def anular_venta(venta_id, admin_id, motivo):
             WHERE d.venta_id = ? AND a.anulado = 0 ORDER BY a.id""", (venta_id,),
     ).fetchall()
     with db:
-        # Restore inventory and the sold counter from the original sale details.
         for pid, cant in _detalles_agrupados(db, venta_id).items():
             mover_stock(db, pid, cant, "devolucion", f"Anulación {v['numero']}", venta_id, admin_id)
-        # Void linked payments instead of deleting them; the debt view excludes them from totals.
         if abonos:
             db.execute(
                 """UPDATE abonos SET anulado = 1 WHERE id IN
@@ -890,12 +825,7 @@ def anular_venta(venta_id, admin_id, motivo):
         cerrar_aviso_especiales(f"armado-{armado['id']}")
 
 
-# =================================================================== deudas
 def recalcular_deuda(db, deuda_id):
-    """Pasa la deuda a 'pagada' si el saldo es 0, o a 'activa' si vuelve a tener saldo.
-
-    Solo afecta deudas activas/pagadas (no toca pendientes ni anuladas).
-    """
     d = db.execute("SELECT estado, saldo_usd FROM v_deudas WHERE id = ?", (deuda_id,)).fetchone()
     if d is None or d["estado"] not in ("activa", "pagada"):
         return
@@ -905,12 +835,6 @@ def recalcular_deuda(db, deuda_id):
 
 
 def registrar_abono(deuda_id, monto, moneda, metodo, referencia, nota, usuario):
-    """Registra un abono sobre una deuda activa.
-
-    El monto siempre es en dólares.
-    Si el abono liquida el saldo, la deuda queda como pagada.
-    Devuelve el id del abono.
-    """
     db = get_db()
     if usuario["rol"] == "vendedor":
         raise ValueError("Los vendedores no tienen permiso para registrar abonos.")
@@ -922,14 +846,14 @@ def registrar_abono(deuda_id, monto, moneda, metodo, referencia, nota, usuario):
     if d["estado"] != "activa":
         raise ValueError("Solo se puede abonar a deudas activas (aprobadas y con saldo).")
     monto = parse_decimal_input(monto, "El monto del abono")
-    moneda = "USD"   # el sistema solo maneja dólares
+    moneda = "USD"
     if monto <= 0:
         raise ValueError("El monto debe ser mayor que cero.")
     tasa = tasa_actual()
     monto_usd = a_usd(monto, moneda, tasa)
     if monto_usd > d["saldo_usd"] + 0.01:
         raise ValueError(f"El abono supera el saldo pendiente ({d['saldo_usd']:.2f} USD).")
-    if abs(monto_usd - d["saldo_usd"]) < 0.02:   # evita centavos sueltos por redondeo
+    if abs(monto_usd - d["saldo_usd"]) < 0.02:
         monto_usd = round(d["saldo_usd"], 2)
     with db:
         cur = db.execute(
@@ -943,7 +867,6 @@ def registrar_abono(deuda_id, monto, moneda, metodo, referencia, nota, usuario):
 
 
 def anular_abono(abono_id):
-    """El admin anula un abono; la deuda vuelve a tener saldo si estaba pagada."""
     db = get_db()
     a = db.execute("SELECT * FROM abonos WHERE id = ?", (abono_id,)).fetchone()
     if a is None or a["anulado"]:
@@ -955,7 +878,6 @@ def anular_abono(abono_id):
 
 
 def crear_deuda_manual(admin_id, cliente_id, concepto, monto_usd, dias):
-    """El admin pone una deuda a un cliente sin necesidad de una venta."""
     db = get_db()
     monto_usd = parse_decimal_input(monto_usd, "El monto de la deuda")
     c = db.execute("SELECT * FROM clientes WHERE id = ?", (cliente_id,)).fetchone()
@@ -976,7 +898,6 @@ def crear_deuda_manual(admin_id, cliente_id, concepto, monto_usd, dias):
 
 
 def editar_deuda(deuda_id, concepto, monto_usd, dias):
-    """El admin cambia el monto, concepto o plazo de una deuda (el vencimiento se recalcula desde su fecha)."""
     db = get_db()
     monto_usd = parse_decimal_input(monto_usd, "El monto de la deuda")
     d = db.execute("SELECT * FROM v_deudas WHERE id = ?", (deuda_id,)).fetchone()
@@ -996,7 +917,6 @@ def editar_deuda(deuda_id, concepto, monto_usd, dias):
 
 
 def anular_deuda(deuda_id):
-    """El admin quita (condona/anula) una deuda. Se puede reactivar después."""
     db = get_db()
     d = db.execute("SELECT * FROM deudas WHERE id = ?", (deuda_id,)).fetchone()
     if d is None:
@@ -1007,7 +927,6 @@ def anular_deuda(deuda_id):
 
 
 def reactivar_deuda(deuda_id):
-    """El admin vuelve a poner una deuda anulada (si su venta no fue rechazada/anulada)."""
     db = get_db()
     d = db.execute("SELECT * FROM deudas WHERE id = ?", (deuda_id,)).fetchone()
     if d is None or d["estado"] != "anulada":
@@ -1023,7 +942,6 @@ def reactivar_deuda(deuda_id):
 
 
 def estado_vencimiento(d):
-    """Clasifica una deuda: 'pagada', 'anulada', 'pendiente', 'vencida', 'por_vencer' o 'al_dia'."""
     if d["estado"] in ("pagada", "anulada", "pendiente"):
         return d["estado"]
     h = hoy()
@@ -1033,15 +951,10 @@ def estado_vencimiento(d):
     return "por_vencer" if d["vencimiento"] <= limite else "al_dia"
 
 
-# ============================================= precios actualizados (lista de 48 h)
 HORAS_PRECIOS_RECIENTES = 48
 
 
 def registrar_cambio_precio(db, producto_id, usuario_id, mayor_ant, mayor_nuevo):
-    """Guarda un cambio de precio; durante 48 horas el producto aparece en la lista de "precios actualizados".
-
-    No hace commit (lo hace quien la llama). Si los precios no cambiaron no registra nada.
-    """
     if abs(mayor_ant - mayor_nuevo) < 0.00001:
         return False
     ahora_txt = ahora()
@@ -1054,11 +967,6 @@ def registrar_cambio_precio(db, producto_id, usuario_id, mayor_ant, mayor_nuevo)
 
 
 def precios_recientes():
-    """Productos con precio cambiado en las últimas 48 horas (uno por producto, el más reciente primero).
-
-    Cada fila trae los precios de antes (los del primer cambio de la ventana) y los de ahora,
-    quién hizo el último cambio, cuándo, y cuándo deja de mostrarse. Los vencidos se ignoran solos.
-    """
     filas = query(
         """SELECT c.*, p.codigo, p.nombre, p.imagen, p.activo, u.nombre AS usuario
              FROM precio_cambios c JOIN productos p ON p.id = c.producto_id
@@ -1077,23 +985,15 @@ def precios_recientes():
     return sorted(por_producto.values(), key=lambda r: r["id"], reverse=True)
 
 
-# ========================================================== pedidos para armar
 def armado_desde_venta():
-    """Id de venta desde el cual se exige armado (las ventas anteriores a esta función no lo piden)."""
     return to_int(get_config("armado_desde_venta", "0"))
 
 
 def vendedores_especiales():
-    """Vendedores especiales activos (los únicos que pueden armar pedidos)."""
     return query("SELECT id, nombre FROM usuarios WHERE rol='vendedor' AND tipo_vendedor='especial' AND activo=1 ORDER BY nombre")
 
 
 def asignar_armado(venta_id, destino, admin_id):
-    """El admin decide quién arma el pedido de una venta aprobada (la venta NO cambia de vendedor).
-
-    destino: id de un vendedor especial, o 'cualquiera' (el pedido llega a todos los especiales y lo arma el primero
-    que lo confirme). Si el armado ya estaba asignado y aún no se armó, se reasigna.
-    """
     db = get_db()
     v = db.execute("SELECT id, numero, estado FROM ventas WHERE id = ?", (venta_id,)).fetchone()
     if v is None:
@@ -1138,7 +1038,6 @@ def asignar_armado(venta_id, destino, admin_id):
 
 
 def confirmar_armado(armado_id, usuario):
-    """Un vendedor especial confirma que armó el pedido. Gana el primero en confirmar (operación atómica)."""
     db = get_db()
     a = db.execute("SELECT a.*, v.numero, v.estado AS venta_estado FROM armados a JOIN ventas v ON v.id = a.venta_id "
                    "WHERE a.id = ?", (armado_id,)).fetchone()
@@ -1160,7 +1059,6 @@ def confirmar_armado(armado_id, usuario):
 
 
 def admin_confirmar_armado(venta_id, admin_id):
-    """Permite al admin marcar como armado un pedido aprobado, aunque no esté asignado."""
     db = get_db()
     venta = db.execute(
         "SELECT id, numero, estado FROM ventas WHERE id = ?", (venta_id,)
@@ -1196,7 +1094,6 @@ def admin_confirmar_armado(venta_id, admin_id):
 
 
 def programar_salida(armado_id, fecha_salida, usuario_id):
-    """Registra la fecha de salida de un pedido armado e inicia el plazo de crédito."""
     try:
         fecha = datetime.strptime(str(fecha_salida), "%Y-%m-%d").date().isoformat()
     except (TypeError, ValueError):
@@ -1234,7 +1131,6 @@ def programar_salida(armado_id, fecha_salida, usuario_id):
 
 
 def lineas_armado(venta_id):
-    """Productos (con foto) y cantidades que hay que armar para una venta."""
     return query(
         """SELECT p.id, p.codigo, p.nombre, p.imagen, p.unidad, SUM(d.cantidad) AS cantidad
              FROM venta_detalles d JOIN productos p ON p.id = d.producto_id
@@ -1242,7 +1138,6 @@ def lineas_armado(venta_id):
 
 
 def contar_por_armar(usuario):
-    """Pedidos pendientes: para un especial, sus pedidos y ventas sin asignar; para admin, todos."""
     desde = armado_desde_venta()
     if usuario["rol"] == "admin":
         pend = query("SELECT COUNT(*) AS n FROM armados a JOIN ventas v ON v.id=a.venta_id "
@@ -1258,9 +1153,7 @@ def contar_por_armar(usuario):
         (desde,), one=True)["n"]
 
 
-# ==================================================================== panel
 def resumen_panel(usuario):
-    """Cifras del panel principal. El admin ve todo; el vendedor solo lo suyo."""
     es_admin = usuario["rol"] == "admin"
     es_aprobador = es_admin or (usuario["rol"] == "vendedor" and usuario["tipo_vendedor"] == "especial")
     filtro_v = "" if es_admin else " AND vendedor_id = ?"
@@ -1296,7 +1189,6 @@ def resumen_panel(usuario):
     r["vencidas"] = uno(
         f"SELECT COALESCE(SUM(saldo_usd),0) AS t, COUNT(*) AS n FROM v_deudas "
         f"WHERE estado='activa' AND vencimiento < ?{filtro_v}", (hoy(),) + args)
-    # La alerta de stock mínimo es solo para el admin.
     r["stock_bajo"] = productos_en_alerta(8) if es_admin else []
     r["n_stock_bajo"] = len(productos_en_alerta()) if es_admin else 0
     r["ultimas"] = query(

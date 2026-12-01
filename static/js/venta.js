@@ -1,5 +1,5 @@
-/* PASO 2 de la venta (carrito y cliente): totales en vivo, precio mayor en dólares y plazo de crédito.
-   Es solo ayuda visual: el servidor vuelve a validar y recalcular todo antes de guardar. */
+
+
 (() => {
   const form = document.getElementById('venta-form');
   if (!form) return;
@@ -10,10 +10,10 @@
   const esCredito = () => form.querySelector('[name=tipo_pago]:checked').value === 'credito';
   let totalUsd = 0;
 
-  /** Precio base mayor de la fila. */
+
   const precioLista = tr => r2(parseFloat(tr.dataset.mayor) || 0);
 
-  /** Marca la fila si el precio escrito difiere del base (queda registrado para el admin). */
+
   function marcarEditado(tr) {
     const lst = parseFloat(tr.dataset.lista);
     const p = parseFloat(tr.querySelector('.precio').value);
@@ -23,7 +23,7 @@
     tr.querySelector('.lista-info').textContent = dif ? `Precio base: ${fmt(lst)}` : '';
   }
 
-  /** Recalcula precios no editados, subtotales, total y total. */
+
   function recalcular() {
     let subtotal = 0;
     filas.forEach(tr => {
@@ -48,16 +48,19 @@
     subtotal = r2(subtotal);
     const descuentoPorcentaje = parseInt(document.getElementById('descuento').value, 10) || 0;
     const desc = r2(subtotal * descuentoPorcentaje / 100);
-    const total = Math.max(r2(subtotal - desc), 0);
+    const baseImponible = Math.max(r2(subtotal - desc), 0);
+    const iva = r2(baseImponible * 0.16);
+    const total = r2(baseImponible + iva);
     document.getElementById('t-sub').textContent = fmt(subtotal);
     document.getElementById('t-descuento-porcentaje').textContent = descuentoPorcentaje;
     document.getElementById('t-descuento').textContent = fmt(desc);
+    document.getElementById('t-iva').textContent = fmt(iva);
     document.getElementById('t-total').textContent = fmt(total);
     totalUsd = total;
     actualizarPlazo();
   }
 
-  /** Plazo de crédito (solo lectura): el fijo del cliente o el automático por monto. */
+
   function actualizarPlazo() {
     const opt = document.getElementById('cliente').selectedOptions[0];
     const fijo = opt ? (parseInt(opt.dataset.dias, 10) || 0) : 0;
@@ -65,7 +68,7 @@
     document.getElementById('plazo-texto').textContent = fijo > 0 ? `${fijo} días (fijado por el administrador)` : `${auto} días`;
   }
 
-  /** Muestra u oculta plazo y cuota inicial según contado o crédito. */
+
   function actualizarPago() {
     const cred = esCredito();
     ['campo-dias', 'campo-inicial', 'aviso-credito'].forEach(id => { document.getElementById(id).style.display = cred ? '' : 'none'; });
@@ -86,7 +89,7 @@
   document.getElementById('descuento').addEventListener('input', recalcular);
   document.getElementById('cliente').addEventListener('change', actualizarPlazo);
 
-  // El servidor exige cliente para la venta; el presupuesto puede generarse sin cliente.
+
   recalcular();
   actualizarPago();
 })();

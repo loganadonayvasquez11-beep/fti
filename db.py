@@ -1,14 +1,13 @@
-"""Acceso SQLite y creación inicial del esquema."""
 import os
 import re
 import sqlite3
+from decimal import Decimal, ROUND_HALF_UP
 
 from flask import current_app, g
 from werkzeug.security import generate_password_hash
 
 
 class PostgreSQLConnection:
-    """Adapta las consultas DB-API existentes al controlador psycopg."""
 
     backend = "postgresql"
 
@@ -55,7 +54,6 @@ class PostgreSQLConnection:
 
 
 def get_db():
-    """Devuelve la conexión SQLite configurada para la petición actual."""
     if "db" not in g:
         database_path = current_app.config["DATABASE_PATH"]
         if database_path != ":memory:":
@@ -68,14 +66,12 @@ def get_db():
 
 
 def close_db(e=None):
-    """Cierra la conexión al terminar la petición."""
     db = g.pop("db", None)
     if db is not None:
         db.close()
 
 
 def query(sql, args=(), one=False):
-    """Ejecuta un SELECT. Con one=True devuelve la primera fila (o None)."""
     rows = get_db().execute(sql, args).fetchall()
     if one:
         return rows[0] if rows else None
@@ -83,7 +79,6 @@ def query(sql, args=(), one=False):
 
 
 def init_app(app):
-    """Registra el cierre automático de la conexión en la aplicación."""
     app.teardown_appcontext(close_db)
 
 
@@ -92,7 +87,6 @@ def is_postgresql(db):
 
 
 def table_columns(db, table):
-    """Devuelve los nombres de columna de una conexión SQLite o PostgreSQL."""
     if is_postgresql(db):
         return {r["name"] for r in db.execute(
             "SELECT column_name AS name FROM information_schema.columns "
@@ -112,30 +106,22 @@ def table_exists(db, table):
     ).fetchone())
 
 
-# Valores por defecto de la tabla de configuración
 CONFIG_POR_DEFECTO = {
     "empresa_nombre": "FTI Import",
     "empresa_rif": "",
     "empresa_direccion": "",
     "empresa_telefono": "",
-    "contado_requiere_aprobacion": "0",   # 0 = las ventas de contado se aprueban solas
-    "dias_por_vencer": "3",               # días de aviso antes del vencimiento
-    "stock_alerta_defecto": "10",         # alerta mínima de stock (para productos sin mínimo propio)
+    "contado_requiere_aprobacion": "0",
+    "dias_por_vencer": "3",
+    "stock_alerta_defecto": "10",
 }
 
 
 def migrar_roles_y_colores(db):
-    """Agrega a una base de datos existente el tipo de vendedor y el color de cliente.
-
-    Los vendedores que ya existían pasan a ser 'especial' (conservan todo lo que podían hacer).
-    Es idempotente: si las columnas ya existen no hace nada.
-    """
     cols_u = table_columns(db, "usuarios")
-    if not cols_u:        # base vacía: la creará init_db con el esquema completo
+    if not cols_u:
         return
     if "tipo_vendedor" not in cols_u:
-        # El DEFAULT 'especial' solo sirve para convertir a los vendedores ya creados;
-        # todo alta nueva indica el tipo de forma explícita.
         db.execute("ALTER TABLE usuarios ADD COLUMN tipo_vendedor TEXT NOT NULL DEFAULT 'especial' "
                    "CHECK (tipo_vendedor IN ('especial', 'normal'))")
     cols_c = table_columns(db, "clientes")
@@ -150,7 +136,6 @@ def migrar_roles_y_colores(db):
 
 
 def migrar_suscripciones_notificaciones(db):
-    """Crea la tabla de suscripciones Web Push en bases existentes."""
     db.execute("""CREATE TABLE IF NOT EXISTS notificaciones_push (
         endpoint TEXT PRIMARY KEY,
         usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
@@ -161,11 +146,6 @@ def migrar_suscripciones_notificaciones(db):
 
 
 def migrar_armados_y_precios(db):
-    """Crea (si faltan) las tablas del historial de precios de 48 h y de los pedidos para armar.
-
-    Las ventas que ya existían antes de esta función NO exigen armado (config 'armado_desde_venta'):
-    solo las ventas nuevas muestran "aún no se ha armado". Es idempotente.
-    """
     db.executescript("""
     CREATE TABLE IF NOT EXISTS precio_cambios (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -193,7 +173,6 @@ def migrar_armados_y_precios(db):
 
 
 def migrar_presupuestos(db):
-    """Crea las tablas de presupuestos guardados por vendedor y cliente."""
     db.executescript("""
     CREATE TABLE IF NOT EXISTS presupuestos (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -207,6 +186,8 @@ def migrar_presupuestos(db):
         subtotal REAL NOT NULL DEFAULT 0,
         descuento_porcentaje INTEGER NOT NULL DEFAULT 0,
         descuento REAL NOT NULL DEFAULT 0,
+        iva REAL NOT NULL DEFAULT 0,
+        iva_porcentaje INTEGER NOT NULL DEFAULT 16,
         total REAL NOT NULL DEFAULT 0,
         nota TEXT DEFAULT '',
         venta_id INTEGER REFERENCES ventas(id));
@@ -237,10 +218,68 @@ def migrar_presupuestos(db):
                            ELSE CAST(ROUND(descuento * 100.0 / subtotal) AS INTEGER)
                        END"""
             )
+        if "iva" not in columnas:
+            db.execute(f"ALTER TABLE {tabla} ADD COLUMN iva REAL NOT NULL DEFAULT 0")
+        if "iva_porcentaje" not in columnas:
+            db.execute(f"ALTER TABLE {tabla} ADD COLUMN iva_porcentaje INTEGER NOT NULL DEFAULT 0")
+    hay_deudas = table_exists(db, "deudas")
+    hay_abonos = table_exists(db, "abonos") if hay_deudas else False
+    ventas_sin_iva = db.execute(
+        """SELECT id, subtotal, descuento FROM ventas
+            WHERE iva_porcentaje != 16 OR (iva = 0 AND subtotal - descuento > 0.03)"""
+    ).fetchall()
+    for venta in ventas_sin_iva:
+        base = max(
+            Decimal(str(venta["subtotal"])) - Decimal(str(venta["descuento"])),
+            Decimal("0"),
+        )
+        iva = (base * Decimal("0.16")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        total = (base + iva).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        total = float(total)
+        db.execute(
+            """UPDATE ventas SET iva = ?, iva_porcentaje = 16, total = ?, total_usd = ?
+               WHERE id = ? AND (iva_porcentaje != 16 OR (iva = 0 AND subtotal - descuento > 0.03))""",
+            (float(iva), total, total, venta["id"]),
+        )
+        if hay_deudas:
+            deudas = db.execute(
+                "SELECT id, estado FROM deudas WHERE venta_id = ?", (venta["id"],)
+            ).fetchall()
+            for deuda in deudas:
+                estado = deuda["estado"]
+                if estado in ("activa", "pagada"):
+                    abonado = 0
+                    if hay_abonos:
+                        abonado = db.execute(
+                            "SELECT COALESCE(SUM(monto_usd), 0) AS total FROM abonos "
+                            "WHERE deuda_id = ? AND anulado = 0",
+                            (deuda["id"],),
+                        ).fetchone()["total"]
+                    estado = "pagada" if total - abonado <= 0.005 else "activa"
+                db.execute(
+                    "UPDATE deudas SET monto_usd = ?, estado = ? WHERE id = ?",
+                    (total, estado, deuda["id"]),
+                )
+
+    presupuestos_sin_iva = db.execute(
+        """SELECT id, subtotal, descuento FROM presupuestos
+            WHERE iva_porcentaje != 16 OR (iva = 0 AND subtotal - descuento > 0.03)"""
+    ).fetchall()
+    for presupuesto in presupuestos_sin_iva:
+        base = max(
+            Decimal(str(presupuesto["subtotal"])) - Decimal(str(presupuesto["descuento"])),
+            Decimal("0"),
+        )
+        iva = (base * Decimal("0.16")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        total = float((base + iva).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+        db.execute(
+            """UPDATE presupuestos SET iva = ?, iva_porcentaje = 16, total = ?
+               WHERE id = ? AND (iva_porcentaje != 16 OR (iva = 0 AND subtotal - descuento > 0.03))""",
+            (float(iva), total, presupuesto["id"]),
+        )
 
 
 def migrar_solo_mayor(db):
-    """Elimina los campos de precio detal y el tipo de precio de la base existente."""
     columnas_productos = table_columns(db, "productos")
     columnas_precios = table_columns(db, "precio_cambios")
     columnas_ventas = table_columns(db, "ventas")
@@ -287,6 +326,8 @@ def migrar_solo_mayor(db):
                     subtotal REAL NOT NULL DEFAULT 0,
                     descuento_porcentaje INTEGER NOT NULL DEFAULT 0,
                     descuento REAL NOT NULL DEFAULT 0,
+                    iva REAL NOT NULL DEFAULT 0,
+                    iva_porcentaje INTEGER NOT NULL DEFAULT 0,
                     total REAL NOT NULL DEFAULT 0,
                     total_usd REAL NOT NULL DEFAULT 0,
                     estado TEXT NOT NULL DEFAULT 'pendiente'
@@ -317,25 +358,18 @@ def migrar_solo_mayor(db):
 
 
 def init_db(demo=False):
-    """Crea las tablas, la configuración base y el usuario admin inicial.
-
-    Con demo=True agrega categorías, productos, un vendedor y clientes de ejemplo.
-    Requiere un contexto de aplicación activo.
-    """
-    from utils import ahora  # import local para evitar ciclos
+    from utils import ahora
 
     db = get_db()
     ruta = os.path.join(os.path.dirname(os.path.abspath(__file__)), "schema.sql")
     with open(ruta, encoding="utf-8") as f:
         db.executescript(f.read())
-    # Migraciones compatibles con bases de datos existentes.
     columnas = table_columns(db, "productos")
     if "imagen" not in columnas:
         db.execute("ALTER TABLE productos ADD COLUMN imagen TEXT DEFAULT NULL")
     columnas_cat = table_columns(db, "categorias")
     if "prefijo" not in columnas_cat:
         db.execute("ALTER TABLE categorias ADD COLUMN prefijo TEXT")
-    # Las categorías ya NO llevan código automático: solo nombre (el código lo escribe el admin en cada producto).
     migrar_roles_y_colores(db)
     migrar_solo_mayor(db)
     db.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_categorias_prefijo ON categorias(prefijo) WHERE prefijo IS NOT NULL")
@@ -344,11 +378,9 @@ def init_db(demo=False):
         desde TEXT NOT NULL, hasta TEXT NOT NULL, generado TEXT NOT NULL, ruta TEXT NOT NULL,
         usuario_id INTEGER REFERENCES usuarios(id), estado TEXT NOT NULL DEFAULT 'listo')""")
 
-    # Configuración por defecto (no pisa valores existentes)
     for clave, valor in CONFIG_POR_DEFECTO.items():
         db.execute("INSERT OR IGNORE INTO configuracion(clave, valor) VALUES (?, ?)", (clave, valor))
 
-    # Admin inicial si no existe ninguno
     hay_admin = db.execute("SELECT 1 FROM usuarios WHERE rol = 'admin'").fetchone()
     if not hay_admin:
         clave_inicial = os.environ.get("INITIAL_ADMIN_PASSWORD")
@@ -367,7 +399,6 @@ def init_db(demo=False):
 
 
 def _datos_demo(db):
-    """Inserta datos de ejemplo para probar el sistema (solo si no hay productos)."""
     from utils import ahora
 
     if db.execute("SELECT 1 FROM productos").fetchone():

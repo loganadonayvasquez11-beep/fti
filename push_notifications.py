@@ -1,4 +1,3 @@
-"""Envío de notificaciones Web Push a los usuarios indicados."""
 import json
 from urllib.parse import urlsplit
 
@@ -11,7 +10,6 @@ from utils import ahora
 
 
 def endpoint_push_valido(endpoint):
-    """Limita los destinos push a servidores conocidos para evitar SSRF."""
     try:
         parsed = urlsplit(endpoint)
     except ValueError:
@@ -28,7 +26,6 @@ def endpoint_push_valido(endpoint):
 
 
 def enviar_a_usuarios(usuario_ids, payload):
-    """Envía un aviso a cada dispositivo activo de los usuarios indicados."""
     ids = sorted({int(uid) for uid in usuario_ids if uid})
     if not ids:
         return

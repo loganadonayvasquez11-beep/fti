@@ -1,4 +1,4 @@
-{# Formulario para elegir quién arma el pedido. Variables: venta_id, actual (fila de armados o None), volver (ruta a la que regresar). #}
+
 <form method="post" action="{{ url_for('armados.asignar', venta_id=venta_id) }}" class="inline-form">
   {{ csrf_field() }}
   <input type="hidden" name="volver" value="{{ volver }}">

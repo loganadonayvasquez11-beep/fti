@@ -1,4 +1,3 @@
-"""Shared responses and helpers for downloadable and viewable PDF documents."""
 import re
 import unicodedata
 from io import BytesIO
@@ -8,7 +7,6 @@ from pypdf import PdfReader
 
 
 def nombre_pdf_cliente(cliente, tipo):
-    """Build a Windows-safe PDF name while preserving the customer's name."""
     nombre = unicodedata.normalize("NFKC", f"{cliente} - {tipo}")
     nombre = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "-", nombre)
     nombre = re.sub(r"\s+", " ", nombre).strip(" .-")
@@ -16,7 +14,6 @@ def nombre_pdf_cliente(cliente, tipo):
 
 
 def responder_pdf(archivo, nombre, guardar_url=None, permitir_compartir=False):
-    """Open the PDF editor, or return the scaled PDF for preview or download."""
     accion = request.args.get("action")
     try:
         escala = max(25, min(200, int(request.args.get("scale", "100"))))
