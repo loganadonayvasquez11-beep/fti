@@ -187,7 +187,7 @@ def migrar_presupuestos(db):
         descuento_porcentaje INTEGER NOT NULL DEFAULT 0,
         descuento REAL NOT NULL DEFAULT 0,
         iva REAL NOT NULL DEFAULT 0,
-        iva_porcentaje INTEGER NOT NULL DEFAULT 16,
+        iva_porcentaje INTEGER NOT NULL DEFAULT 0,
         total REAL NOT NULL DEFAULT 0,
         nota TEXT DEFAULT '',
         venta_id INTEGER REFERENCES ventas(id));
@@ -204,10 +204,8 @@ def migrar_presupuestos(db):
         subtotal REAL NOT NULL);
     CREATE INDEX IF NOT EXISTS ix_presupuesto_detalles ON presupuesto_detalles(presupuesto_id);
     """)
-    migrar_iva = {}
     for tabla in ("ventas", "presupuestos"):
         columnas = table_columns(db, tabla)
-        migrar_iva[tabla] = "iva" not in columnas or "iva_porcentaje" not in columnas
         if "descuento_porcentaje" not in columnas:
             db.execute(
                 f"ALTER TABLE {tabla} ADD COLUMN descuento_porcentaje INTEGER NOT NULL DEFAULT 0"
@@ -224,60 +222,49 @@ def migrar_presupuestos(db):
             db.execute(f"ALTER TABLE {tabla} ADD COLUMN iva REAL NOT NULL DEFAULT 0")
         if "iva_porcentaje" not in columnas:
             db.execute(f"ALTER TABLE {tabla} ADD COLUMN iva_porcentaje INTEGER NOT NULL DEFAULT 0")
-    hay_deudas = table_exists(db, "deudas")
-    hay_abonos = table_exists(db, "abonos") if hay_deudas else False
-    ventas_sin_iva = db.execute(
-        """SELECT id, subtotal, descuento FROM ventas
-            WHERE iva_porcentaje != 16 OR (iva = 0 AND subtotal - descuento > 0.03)"""
-    ).fetchall() if migrar_iva["ventas"] else []
-    for venta in ventas_sin_iva:
-        base = max(
-            Decimal(str(venta["subtotal"])) - Decimal(str(venta["descuento"])),
-            Decimal("0"),
-        )
-        iva = (base * Decimal("0.16")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-        total = (base + iva).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-        total = float(total)
+
+    migracion_iva_historico = db.execute(
+        "SELECT valor FROM configuracion WHERE clave = 'iva_historico_corregido_v2'"
+    ).fetchone()
+    if not migracion_iva_historico:
+        from utils import ahora
+
+        fecha_corte = ahora()
         db.execute(
-            """UPDATE ventas SET iva = ?, iva_porcentaje = 16, total = ?, total_usd = ?
-               WHERE id = ? AND (iva_porcentaje != 16 OR (iva = 0 AND subtotal - descuento > 0.03))""",
-            (float(iva), total, total, venta["id"]),
+            """UPDATE ventas SET iva = 0, iva_porcentaje = 0,
+               total = CASE WHEN subtotal > descuento THEN subtotal - descuento ELSE 0 END,
+               total_usd = CASE WHEN subtotal > descuento THEN subtotal - descuento ELSE 0 END
+               WHERE fecha < ?""",
+            (fecha_corte,),
         )
-        if hay_deudas:
+        if table_exists(db, "deudas"):
             deudas = db.execute(
-                "SELECT id, estado FROM deudas WHERE venta_id = ?", (venta["id"],)
+                """SELECT d.id, d.venta_id, d.estado, v.total_usd
+                     FROM deudas d JOIN ventas v ON v.id = d.venta_id WHERE v.fecha < ?""",
+                (fecha_corte,),
             ).fetchall()
             for deuda in deudas:
                 estado = deuda["estado"]
                 if estado in ("activa", "pagada"):
-                    abonado = 0
-                    if hay_abonos:
-                        abonado = db.execute(
-                            "SELECT COALESCE(SUM(monto_usd), 0) AS total FROM abonos "
-                            "WHERE deuda_id = ? AND anulado = 0",
-                            (deuda["id"],),
-                        ).fetchone()["total"]
-                    estado = "pagada" if total - abonado <= 0.005 else "activa"
+                    abonado = db.execute(
+                        "SELECT COALESCE(SUM(monto_usd), 0) AS total FROM abonos "
+                        "WHERE deuda_id = ? AND anulado = 0",
+                        (deuda["id"],),
+                    ).fetchone()["total"]
+                    estado = "pagada" if deuda["total_usd"] - abonado <= 0.005 else "activa"
                 db.execute(
                     "UPDATE deudas SET monto_usd = ?, estado = ? WHERE id = ?",
-                    (total, estado, deuda["id"]),
+                    (deuda["total_usd"], estado, deuda["id"]),
                 )
-
-    presupuestos_sin_iva = db.execute(
-        """SELECT id, subtotal, descuento FROM presupuestos
-            WHERE iva_porcentaje != 16 OR (iva = 0 AND subtotal - descuento > 0.03)"""
-    ).fetchall() if migrar_iva["presupuestos"] else []
-    for presupuesto in presupuestos_sin_iva:
-        base = max(
-            Decimal(str(presupuesto["subtotal"])) - Decimal(str(presupuesto["descuento"])),
-            Decimal("0"),
-        )
-        iva = (base * Decimal("0.16")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-        total = float((base + iva).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
         db.execute(
-            """UPDATE presupuestos SET iva = ?, iva_porcentaje = 16, total = ?
-               WHERE id = ? AND (iva_porcentaje != 16 OR (iva = 0 AND subtotal - descuento > 0.03))""",
-            (float(iva), total, presupuesto["id"]),
+            """UPDATE presupuestos SET iva = 0, iva_porcentaje = 0,
+               total = CASE WHEN subtotal > descuento THEN subtotal - descuento ELSE 0 END
+               WHERE creado < ?""",
+            (fecha_corte,),
+        )
+        db.execute(
+            "INSERT OR IGNORE INTO configuracion(clave, valor) VALUES ('iva_historico_corregido_v2', ?)",
+            (fecha_corte,),
         )
 
 

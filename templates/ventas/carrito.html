@@ -50,8 +50,12 @@
   <section class="card form">
     <h2>Cliente y condiciones</h2>
     <div class="cols">
-      <label for="buscar-cliente">Buscar cliente por nombre</label>
-      <input type="search" id="buscar-cliente" placeholder="Escribe el nombre del cliente..." autocomplete="off">
+      <div class="cliente-busqueda">
+        <label for="buscar-cliente">Buscar cliente por nombre</label>
+        <input type="search" id="buscar-cliente" placeholder="Escribe el nombre del cliente..." autocomplete="off"
+               role="combobox" aria-autocomplete="list" aria-controls="sugerencias-clientes" aria-expanded="false">
+        <div id="sugerencias-clientes" class="sugerencias-clientes" role="listbox" hidden></div>
+      </div>
       <label>Cliente <small class="muted">{{ '(necesario para el presupuesto)' if g.user.rol == 'admin' else '(necesario para la venta o el presupuesto)' }}</small>
         <select name="cliente_id" id="cliente" required>
           <option value="">— {{ 'Elegir cliente' if g.user.rol == 'admin' else 'Elegir de mi cartera' }} —</option>

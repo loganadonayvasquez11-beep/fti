@@ -597,7 +597,7 @@ def crear_venta(vendedor_id, form, items, permitir_cliente_otro_vendedor=False):
 
 
 def editar_venta_pendiente(venta_id, vendedor_id, items, descuento_porcentaje, nota, admin=False,
-                           fecha_compra=None, iva_aplicado=None):
+                           fecha_compra=None, iva_aplicado=None, tipo_pago=None):
     db = get_db()
     fecha_compra_nueva = None
     if fecha_compra:
@@ -658,6 +658,9 @@ def editar_venta_pendiente(venta_id, vendedor_id, items, descuento_porcentaje, n
             })
         if not lineas:
             raise ValueError("El pedido debe conservar al menos un producto.")
+        nuevo_tipo_pago = venta["tipo_pago"] if tipo_pago is None else str(tipo_pago)
+        if nuevo_tipo_pago not in ("contado", "credito"):
+            raise ValueError("Selecciona una forma de pago válida.")
 
         for producto_id, cantidad in pedido.items():
             prod = db.execute("SELECT nombre, stock FROM productos WHERE id = ?", (producto_id,)).fetchone()
@@ -688,25 +691,35 @@ def editar_venta_pendiente(venta_id, vendedor_id, items, descuento_porcentaje, n
         reiniciar_armado = (
             admin and venta["estado"] == "aprobada" and armado_requerido and cantidades_cambiaron
         )
-        if venta["tipo_pago"] == "credito":
-            if deuda is None:
-                raise ValueError("No se encontró la deuda asociada a esta venta a crédito.")
+        if nuevo_tipo_pago == "credito":
             dias_credito = dias_credito_para(cliente, total_usd)
-            abono_inicial = db.execute(
-                "SELECT COALESCE(SUM(monto_usd), 0) AS total FROM abonos WHERE deuda_id = ? AND anulado = 0",
+            if deuda:
+                abono_inicial = db.execute(
+                    "SELECT COALESCE(SUM(monto_usd), 0) AS total FROM abonos WHERE deuda_id = ? AND anulado = 0",
+                    (deuda["id"],),
+                ).fetchone()["total"]
+                if abono_inicial > total_usd + 0.005:
+                    raise ValueError(
+                        f"El total nuevo no puede ser menor que los abonos ya registrados "
+                        f"({abono_inicial:.2f} USD)."
+                    )
+        elif deuda and nuevo_tipo_pago != venta["tipo_pago"]:
+            abonos_registrados = db.execute(
+                "SELECT COALESCE(SUM(monto_usd), 0) AS total FROM abonos "
+                "WHERE deuda_id = ? AND anulado = 0",
                 (deuda["id"],),
             ).fetchone()["total"]
-            if abono_inicial > total_usd + 0.005:
-                raise ValueError(
-                    f"El total nuevo no puede ser menor que los abonos ya registrados "
-                    f"({abono_inicial:.2f} USD)."
-                )
+            if abonos_registrados > 0.005:
+                raise ValueError("No se puede cambiar a contado porque esta venta ya tiene abonos registrados.")
+            dias_credito = 0
 
         db.execute(
-            """UPDATE ventas SET subtotal = ?, descuento_porcentaje = ?, descuento = ?, iva = ?, iva_porcentaje = ?,
-               total = ?, total_usd = ?,
+            """UPDATE ventas SET tipo_pago = ?, pagada = ?, subtotal = ?, descuento_porcentaje = ?, descuento = ?,
+               iva = ?, iva_porcentaje = ?, total = ?, total_usd = ?,
                dias_credito = ?, nota = ?, fecha = COALESCE(?, fecha) WHERE id = ?""",
-            (subtotal, descuento_porcentaje, descuento, iva, iva_porcentaje, total, total_usd, dias_credito, (nota or "").strip(),
+            (nuevo_tipo_pago,
+             1 if nuevo_tipo_pago == "contado" and venta["estado"] == "aprobada" else 0,
+             subtotal, descuento_porcentaje, descuento, iva, iva_porcentaje, total, total_usd, dias_credito, (nota or "").strip(),
              fecha_compra_nueva, venta_id),
         )
         if venta["estado"] == "aprobada":
@@ -727,7 +740,32 @@ def editar_venta_pendiente(venta_id, vendedor_id, items, descuento_porcentaje, n
                 (venta_id, linea["producto_id"], linea["cantidad"], linea["precio_lista"],
                  linea["precio_unit"], linea["modificado"], linea["subtotal"]),
             )
-        if deuda:
+        if nuevo_tipo_pago == "credito":
+            fecha_deuda = fecha_compra_nueva if fecha_compra_nueva else venta["fecha"]
+            armado_tiene_salida = bool(armado and armado["fecha_salida"])
+            if venta["estado"] == "pendiente" or (armado_requerido and not armado_tiene_salida):
+                nuevo_estado = "pendiente"
+            else:
+                nuevo_estado = "pagada" if total_usd - abono_inicial <= 0.005 else "activa"
+            vencimiento = sumar_dias(fecha_deuda, dias_credito)
+            if deuda:
+                db.execute(
+                    """UPDATE deudas SET monto_usd = ?, dias_credito = ?, vencimiento = ?,
+                       estado = ?, fecha = ? WHERE id = ?""",
+                    (total_usd, dias_credito, vencimiento, nuevo_estado, fecha_deuda, deuda["id"]),
+                )
+            else:
+                db.execute(
+                    """INSERT INTO deudas (cliente_id, vendedor_id, venta_id, concepto, monto_usd, fecha,
+                       dias_credito, vencimiento, estado, creado_por)
+                       VALUES (?,?,?,?,?,?,?,?,?,?)""",
+                    (venta["cliente_id"], venta["vendedor_id"], venta_id,
+                     f"Venta {venta['numero']}", total_usd, fecha_deuda, dias_credito, vencimiento,
+                     nuevo_estado, vendedor_id),
+                )
+        elif deuda and nuevo_tipo_pago != venta["tipo_pago"]:
+            db.execute("UPDATE deudas SET estado = 'anulada' WHERE id = ?", (deuda["id"],))
+        elif deuda:
             armado_tiene_salida = bool(armado and armado["fecha_salida"])
             fecha_deuda = fecha_compra_nueva if fecha_compra_nueva and not armado_tiene_salida else deuda["fecha"]
             if venta["estado"] == "pendiente" or reiniciar_armado:

@@ -95,7 +95,7 @@ CREATE TABLE IF NOT EXISTS ventas (
     descuento_porcentaje INTEGER NOT NULL DEFAULT 0,
     descuento        REAL NOT NULL DEFAULT 0,
     iva              REAL NOT NULL DEFAULT 0,
-    iva_porcentaje   INTEGER NOT NULL DEFAULT 16,
+    iva_porcentaje   INTEGER NOT NULL DEFAULT 0,
     total            REAL NOT NULL DEFAULT 0,
     total_usd        REAL NOT NULL DEFAULT 0,
     estado           TEXT NOT NULL DEFAULT 'pendiente'
@@ -132,7 +132,7 @@ CREATE TABLE IF NOT EXISTS presupuestos (
     descuento_porcentaje INTEGER NOT NULL DEFAULT 0,
     descuento      REAL NOT NULL DEFAULT 0,
     iva            REAL NOT NULL DEFAULT 0,
-    iva_porcentaje INTEGER NOT NULL DEFAULT 16,
+    iva_porcentaje INTEGER NOT NULL DEFAULT 0,
     total          REAL NOT NULL DEFAULT 0,
     nota           TEXT DEFAULT '',
     venta_id       INTEGER REFERENCES ventas(id)

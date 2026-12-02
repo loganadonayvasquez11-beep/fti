@@ -15,8 +15,13 @@
   <section class="card form">
     <h2>Cliente y condiciones</h2>
     <div class="cols">
+      <div class="cliente-busqueda">
+        <label for="buscar-cliente">Buscar cliente por nombre</label>
+        <input type="search" id="buscar-cliente" placeholder="Escribe el nombre del cliente..." autocomplete="off"
+               role="combobox" aria-autocomplete="list" aria-controls="sugerencias-clientes" aria-expanded="false">
+        <div id="sugerencias-clientes" class="sugerencias-clientes" role="listbox" hidden></div>
+      </div>
       <label>Cliente
-        <input type="search" id="buscar-cliente" placeholder="Escribe el nombre del cliente..." autocomplete="off">
         <select name="cliente_id" id="cliente" required>
           {% for c in clientes %}
           <option value="{{ c.id }}" {{ 'selected' if c.id == p.cliente_id }}>{{ c.nombre }}</option>

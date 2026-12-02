@@ -640,6 +640,7 @@ def editar(venta_id):
                 admin=admin,
                 fecha_compra=request.form.get("fecha_compra") if admin else None,
                 iva_aplicado=request.form.get("iva_aplicado", "0"),
+                tipo_pago=request.form.get("tipo_pago", venta["tipo_pago"]),
             )
         except ValueError as e:
             aviso(str(e), "error")

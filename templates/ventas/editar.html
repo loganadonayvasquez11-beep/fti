@@ -11,7 +11,7 @@
   {% if admin_edit and v.estado == 'aprobada' %}
   <p class="flash warn">La venta ya fue aprobada. Los cambios de productos o cantidades ajustarán el stock. Si el pedido requiere armado, esos cambios reiniciarán el armado y la fecha de salida. Los abonos se conservan y el total no puede quedar por debajo de lo abonado. Cambiar la fecha de compra recalcula el vencimiento solo si aún no hay fecha de salida.</p>
   {% else %}
-  <p class="hint">Puedes modificar productos, cantidades, precios, descuento y nota mientras el pedido siga pendiente. El cliente y la forma de pago se mantienen.</p>
+  <p class="hint">Puedes modificar productos, cantidades, precios, forma de pago, descuento y nota mientras el pedido siga pendiente.</p>
   {% endif %}
 </section>
 
@@ -75,6 +75,11 @@
   <section class="card form">
     <h2>Descuento y nota</h2>
     <div class="cols">
+      <fieldset class="seg">
+        <legend>Forma de pago</legend>
+        <label class="radio"><input type="radio" name="tipo_pago" value="contado" {{ 'checked' if v.tipo_pago == 'contado' }}> Contado</label>
+        <label class="radio"><input type="radio" name="tipo_pago" value="credito" {{ 'checked' if v.tipo_pago == 'credito' }}> Crédito</label>
+      </fieldset>
       <label>Descuento (%)<input type="number" min="0" max="100" step="1" name="descuento_porcentaje" id="descuento" value="{{ v.descuento_porcentaje }}"><small class="muted">Solo números enteros, de 0 a 100.</small></label>
       <label>Nota (opcional)<input name="nota" value="{{ v.nota or '' }}"></label>
       <fieldset class="seg">
@@ -84,6 +89,7 @@
       </fieldset>
     </div>
   </section>
+  <p class="hint">Al cambiar una venta aprobada de contado a crédito, el total se registrará como saldo pendiente. No se puede cambiar a contado si ya hay abonos registrados.</p>
 
   <section class="card form totales">
     <div class="total-box">
