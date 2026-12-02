@@ -112,10 +112,14 @@ def detalle(cliente_id):
             (cliente_id, g.user["id"]), one=True,
         )["saldo"]
     if g.user["rol"] == "admin":
-        ventas = query("SELECT * FROM ventas WHERE cliente_id = ? ORDER BY id DESC LIMIT 10", (cliente_id,))
+        ventas = query(
+            """SELECT * FROM ventas WHERE cliente_id = ? AND estado != 'anulada'
+                ORDER BY id DESC LIMIT 10""",
+            (cliente_id,),
+        )
     else:
         ventas = query(
-            """SELECT * FROM ventas WHERE cliente_id = ? AND vendedor_id = ?
+            """SELECT * FROM ventas WHERE cliente_id = ? AND vendedor_id = ? AND estado != 'anulada'
                 ORDER BY id DESC LIMIT 10""",
             (cliente_id, g.user["id"]),
         )

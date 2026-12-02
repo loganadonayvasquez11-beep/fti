@@ -15,7 +15,7 @@
   <section class="card form">
     <h2>Tu carrito</h2>
     <div class="table-wrap"><table class="stack lineas compacta">
-      <thead><tr><th>Producto</th><th>Cantidad</th><th>Unidad de venta</th><th>Precio unitario sin IVA</th><th class="r">Subtotal sin IVA</th><th></th></tr></thead>
+      <thead><tr><th>Producto</th><th>Cantidad</th><th>Unidad de venta</th><th>Precio unitario</th><th class="r">Subtotal</th><th></th></tr></thead>
       <tbody>
       {% for p, cant in lineas %}
         {% set escrito = (b.get('precios') or {}).get(p.id|string) %}
@@ -61,11 +61,16 @@
         </select>
         <a class="mini-link" href="{{ url_for('clientes.nuevo', volver_a_venta=1) }}">+ Agregar cliente nuevo</a>
       </label>
-      <div><span class="muted">Precio aplicado</span><b>Al mayor, antes de IVA</b></div>
+      <div><span class="muted">Precio aplicado</span><b>Al mayor</b></div>
       <fieldset class="seg">
         <legend>Forma de pago</legend>
         <label class="radio"><input type="radio" name="tipo_pago" value="contado" {{ 'checked' if pago == 'contado' }}> Contado</label>
         <label class="radio"><input type="radio" name="tipo_pago" value="credito" {{ 'checked' if pago == 'credito' }}> Crédito</label>
+      </fieldset>
+      <fieldset class="seg">
+        <legend>Impuesto</legend>
+        <label class="radio"><input type="radio" name="iva_aplicado" value="1" {{ 'checked' if b.get('iva_aplicado') == '1' }}> CON IMPUESTO</label>
+        <label class="radio"><input type="radio" name="iva_aplicado" value="0" {{ 'checked' if b.get('iva_aplicado', '0') != '1' }}> SIN IMPUESTO</label>
       </fieldset>
       <label id="campo-dias">Plazo para pagar
         <b class="plazo-valor" id="plazo-texto">—</b>
@@ -86,14 +91,14 @@
     <div class="total-box">
       <div><span>Subtotal</span><b id="t-sub">0,00</b></div>
       <div><span>Descuento (<span id="t-descuento-porcentaje">0</span>%)</span><b id="t-descuento">0,00</b></div>
-      <div><span>{% if iva_porcentaje %}IVA ({{ iva_porcentaje }}%){% else %}IVA (no aplicado){% endif %}</span><b id="t-iva">0,00</b></div>
+      <div id="fila-iva" {{ 'hidden' if b.get('iva_aplicado', '0') != '1' }}><span>IVA aplicado ({{ iva_porcentaje }}%)</span><b id="t-iva">0,00</b></div>
       <div class="grande"><span>Total</span><b id="t-total">0,00</b></div>
     </div>
     <div class="actions">
       <button class="btn primary lg" id="continuar" name="accion" value="venta" {{ 'disabled' if agotados }}>Continuar con la venta →</button>
       <button class="btn lg" name="accion" value="presupuesto">Generar presupuesto PDF</button>
     </div>
-    <p class="hint">{% if iva_porcentaje %}El IVA del 16% se calcula sobre el subtotal después del descuento y se suma al total.{% else %}El IVA está desactivado en la configuración de administración.{% endif %} {% if g.user.rol == 'admin' %}El presupuesto se guardará asociado al vendedor responsable del cliente. No registra una venta ni reserva o descuenta existencias.{% else %}El presupuesto incluye los datos del cliente seleccionado. Desde el editor del PDF podrás guardarlo para editarlo o convertirlo en venta más tarde; generarlo no registra una venta ni reserva o descuenta existencias.{% endif %}</p>
+    <p class="hint">El impuesto se calcula sobre el subtotal después del descuento solo si eliges CON IMPUESTO. {% if g.user.rol == 'admin' %}El presupuesto se guardará asociado al vendedor responsable del cliente. No registra una venta ni reserva o descuenta existencias.{% else %}El presupuesto incluye los datos del cliente seleccionado. Desde el editor del PDF podrás guardarlo para editarlo o convertirlo en venta más tarde; generarlo no registra una venta ni reserva o descuenta existencias.{% endif %}</p>
   </section>
 </form>
 {% endblock %}

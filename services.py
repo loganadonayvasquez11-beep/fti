@@ -177,9 +177,7 @@ def _monto_descuento(subtotal, porcentaje):
     )
 
 
-def _monto_iva(base_imponible, porcentaje=None):
-    if porcentaje is None:
-        porcentaje = iva_porcentaje_actual()
+def _monto_iva(base_imponible, porcentaje):
     return float(
         (Decimal(str(base_imponible)) * Decimal(porcentaje) / Decimal(100)).quantize(
             Decimal("0.01"), rounding=ROUND_HALF_UP
@@ -187,13 +185,15 @@ def _monto_iva(base_imponible, porcentaje=None):
     )
 
 
-def iva_porcentaje_actual():
-    return IVA_PORCENTAJE if get_config("iva_aplicado", "1") == "1" else 0
+def iva_porcentaje_seleccionado(valor):
+    if str(valor) not in ("0", "1"):
+        raise ValueError("Selecciona si la venta lleva impuesto.")
+    return IVA_PORCENTAJE if str(valor) == "1" else 0
 
 
 def _totales_presupuesto(borrador, lineas, iva_porcentaje=None):
     if iva_porcentaje is None:
-        iva_porcentaje = iva_porcentaje_actual()
+        iva_porcentaje = iva_porcentaje_seleccionado(borrador.get("iva_aplicado", "0"))
     subtotal = round(sum(l["subtotal"] for l in lineas), 2)
     descuento_porcentaje = _descuento_porcentaje(borrador.get("descuento_porcentaje"))
     descuento = _monto_descuento(subtotal, descuento_porcentaje)
@@ -218,7 +218,7 @@ def resumen_venta(vendedor_id, borrador, carrito, permitir_cliente_otro_vendedor
         raise ValueError("Selecciona una forma de pago válida.")
     tasa = tasa_actual()
     lineas = _lineas_carrito(borrador, carrito)
-    iva_porcentaje = iva_porcentaje_actual()
+    iva_porcentaje = iva_porcentaje_seleccionado(borrador.get("iva_aplicado", "0"))
     subtotal, descuento_porcentaje, descuento, iva, total = _totales_presupuesto(
         borrador, lineas, iva_porcentaje
     )
@@ -321,7 +321,7 @@ def resumen_presupuesto_guardado(presupuesto_id, vendedor_id):
     p = guardado["presupuesto"]
     subtotal = p["subtotal"]
     descuento = p["descuento"]
-    iva_porcentaje = iva_porcentaje_actual()
+    iva_porcentaje = p["iva_porcentaje"]
     base_imponible = max(float(subtotal) - float(descuento), 0.0)
     iva = _monto_iva(base_imponible, iva_porcentaje)
     total = round(base_imponible + iva, 2)
@@ -342,6 +342,7 @@ def resumen_presupuesto_guardado(presupuesto_id, vendedor_id):
             query("SELECT * FROM clientes WHERE id = ?", (p["cliente_id"],), one=True), total
         ) if p["tipo_pago"] == "credito" else 0,
         "cuota_inicial": p["cuota_inicial"], "metodo_pago": p["metodo_pago"],
+        "iva_aplicado": "1" if p["iva_porcentaje"] else "0",
         "subtotal": subtotal, "descuento_porcentaje": p["descuento_porcentaje"],
         "descuento": descuento, "iva": iva, "iva_porcentaje": iva_porcentaje,
         "total": total,
@@ -525,7 +526,7 @@ def crear_venta(vendedor_id, form, items, permitir_cliente_otro_vendedor=False):
     subtotal = round(sum(l["subtotal"] for l in lineas), 2)
     descuento_porcentaje = _descuento_porcentaje(form.get("descuento_porcentaje"))
     descuento = _monto_descuento(subtotal, descuento_porcentaje)
-    iva_porcentaje = iva_porcentaje_actual()
+    iva_porcentaje = iva_porcentaje_seleccionado(form.get("iva_aplicado", "0"))
     iva = _monto_iva(subtotal - descuento, iva_porcentaje)
     total = round(subtotal - descuento + iva, 2)
     total_usd = a_usd(total, moneda, tasa)
@@ -595,7 +596,8 @@ def crear_venta(vendedor_id, form, items, permitir_cliente_otro_vendedor=False):
     return venta_id
 
 
-def editar_venta_pendiente(venta_id, vendedor_id, items, descuento_porcentaje, nota, admin=False, fecha_compra=None):
+def editar_venta_pendiente(venta_id, vendedor_id, items, descuento_porcentaje, nota, admin=False,
+                           fecha_compra=None, iva_aplicado=None):
     db = get_db()
     fecha_compra_nueva = None
     if fecha_compra:
@@ -666,7 +668,10 @@ def editar_venta_pendiente(venta_id, vendedor_id, items, descuento_porcentaje, n
         subtotal = round(sum(linea["subtotal"] for linea in lineas), 2)
         descuento_porcentaje = _descuento_porcentaje(descuento_porcentaje)
         descuento = _monto_descuento(subtotal, descuento_porcentaje)
-        iva_porcentaje = iva_porcentaje_actual()
+        iva_porcentaje = (
+            venta["iva_porcentaje"] if iva_aplicado is None
+            else iva_porcentaje_seleccionado(iva_aplicado)
+        )
         iva = _monto_iva(subtotal - descuento, iva_porcentaje)
         total = round(subtotal - descuento + iva, 2)
         total_usd = a_usd(total, venta["moneda"], venta["tasa"])
@@ -1213,7 +1218,7 @@ def resumen_panel(usuario):
     r["ultimas"] = query(
         f"""SELECT v.id, v.numero, v.fecha, v.total, v.moneda, v.estado, c.nombre AS cliente
               FROM ventas v JOIN clientes c ON c.id = v.cliente_id
-             WHERE 1=1{" AND v.vendedor_id = ?" if not es_admin else ""}
+             WHERE v.estado != 'anulada'{" AND v.vendedor_id = ?" if not es_admin else ""}
              ORDER BY v.id DESC LIMIT 6""", () if es_admin else (usuario["id"],))
     r["proximas"] = query(
         f"""SELECT id, cliente_nombre, vencimiento, saldo_usd FROM v_deudas

@@ -8,6 +8,7 @@
   const fmt = n => n.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const r2 = n => Math.round(n * 100) / 100;
   const ivaPorcentaje = Number(form.dataset.ivaPorcentaje) || 0;
+  const aplicaIva = () => form.querySelector('[name=iva_aplicado]:checked').value === '1';
   const esCredito = () => form.querySelector('[name=tipo_pago]:checked').value === 'credito';
   let totalUsd = 0;
 
@@ -50,12 +51,13 @@
     const descuentoPorcentaje = parseInt(document.getElementById('descuento').value, 10) || 0;
     const desc = r2(subtotal * descuentoPorcentaje / 100);
     const baseImponible = Math.max(r2(subtotal - desc), 0);
-    const iva = r2(baseImponible * ivaPorcentaje / 100);
+    const iva = aplicaIva() ? r2(baseImponible * ivaPorcentaje / 100) : 0;
     const total = r2(baseImponible + iva);
     document.getElementById('t-sub').textContent = fmt(subtotal);
     document.getElementById('t-descuento-porcentaje').textContent = descuentoPorcentaje;
     document.getElementById('t-descuento').textContent = fmt(desc);
     document.getElementById('t-iva').textContent = fmt(iva);
+    document.getElementById('fila-iva').hidden = !aplicaIva();
     document.getElementById('t-total').textContent = fmt(total);
     totalUsd = total;
     actualizarPlazo();
@@ -87,6 +89,7 @@
     tr.querySelector('.precio').addEventListener('input', () => { tr.dataset.editado = '1'; recalcular(); });
   });
   form.querySelectorAll('[name=tipo_pago]').forEach(r => r.addEventListener('change', actualizarPago));
+  form.querySelectorAll('[name=iva_aplicado]').forEach(r => r.addEventListener('change', recalcular));
   document.getElementById('descuento').addEventListener('input', recalcular);
   document.getElementById('cliente').addEventListener('change', actualizarPlazo);
 

@@ -32,7 +32,7 @@ def lista():
                     ar.estado AS armado_estado, (v.id > ?) AS req_armado
                FROM ventas v
                JOIN clientes c ON c.id = v.cliente_id JOIN usuarios u ON u.id = v.vendedor_id
-               LEFT JOIN armados ar ON ar.venta_id = v.id WHERE 1=1"""
+               LEFT JOIN armados ar ON ar.venta_id = v.id WHERE v.estado != 'anulada'"""
     args = [services.armado_desde_venta()]
     if g.user["rol"] == "vendedor":
         if es_especial():
@@ -41,7 +41,7 @@ def lista():
             sql += " AND v.vendedor_id = ?"; args.append(g.user["id"])
     elif vendedor:
         sql += " AND v.vendedor_id = ?"; args.append(vendedor)
-    if estado in ("pendiente", "aprobada", "rechazada", "anulada"):
+    if estado in ("pendiente", "aprobada", "rechazada"):
         sql += " AND v.estado = ?"; args.append(estado)
     if q:
         sql += " AND (c.nombre LIKE ? OR v.numero LIKE ?)"; args += [f"%{q}%"] * 2
@@ -74,6 +74,7 @@ def _borrador():
     borrador = dict(session.get(BORRADOR, {}))
     if not borrador.get(TIPO_PAGO_ELEGIDO):
         borrador["tipo_pago"] = "credito"
+    borrador.setdefault("iva_aplicado", "0")
     return borrador
 
 
@@ -242,6 +243,7 @@ def carrito():
         _guardar_borrador({
             "cliente_id": f.get("cliente_id", ""),
             "tipo_pago": f.get("tipo_pago", "credito"), "metodo_pago": f.get("metodo_pago", ""),
+            "iva_aplicado": f.get("iva_aplicado", "0"),
             "cuota_inicial": f.get("cuota_inicial", ""),
             "descuento_porcentaje": f.get("descuento_porcentaje", ""),
             "nota": f.get("nota", ""), "precios": precios, TIPO_PAGO_ELEGIDO: True})
@@ -266,7 +268,7 @@ def carrito():
                          (g.user["id"],))
     return render_template("ventas/carrito.html", lineas=_productos_del_carrito(), clientes=clientes,
                            b=_borrador(), paso=2, presupuesto_origen=session.get(PRESUPUESTO_ORIGEN),
-                           iva_porcentaje=services.iva_porcentaje_actual())
+                           iva_porcentaje=services.IVA_PORCENTAJE)
 
 
 @bp.route("/confirmar", methods=["GET", "POST"])
@@ -452,6 +454,7 @@ def editar_presupuesto(presupuesto_id):
         borrador = {
             "cliente_id": request.form.get("cliente_id", ""),
             "tipo_pago": request.form.get("tipo_pago", "credito"),
+            "iva_aplicado": request.form.get("iva_aplicado", "0"),
             "metodo_pago": request.form.get("metodo_pago", ""),
             "cuota_inicial": request.form.get("cuota_inicial", ""),
             "descuento_porcentaje": request.form.get("descuento_porcentaje", ""),
@@ -491,7 +494,7 @@ def editar_presupuesto(presupuesto_id):
     return render_template(
         "ventas/presupuesto_editar.html", p=p, lineas=guardado["lineas"],
         clientes=clientes, productos=productos,
-        iva_porcentaje=services.iva_porcentaje_actual(),
+        iva_porcentaje=services.IVA_PORCENTAJE,
     )
 
 
@@ -574,6 +577,7 @@ def convertir_presupuesto(presupuesto_id):
         "cliente_id": str(p["cliente_id"]), "tipo_pago": p["tipo_pago"],
         "metodo_pago": p["metodo_pago"] or "", "cuota_inicial": str(p["cuota_inicial"]),
         "descuento_porcentaje": str(p["descuento_porcentaje"]),
+        "iva_aplicado": "1" if p["iva_porcentaje"] else "0",
         "nota": p["nota"] or "", "precios": precios, TIPO_PAGO_ELEGIDO: True,
     }
     session[PRESUPUESTO_ORIGEN] = presupuesto_id
@@ -635,6 +639,7 @@ def editar(venta_id):
                 request.form.get("descuento_porcentaje", ""), request.form.get("nota", ""),
                 admin=admin,
                 fecha_compra=request.form.get("fecha_compra") if admin else None,
+                iva_aplicado=request.form.get("iva_aplicado", "0"),
             )
         except ValueError as e:
             aviso(str(e), "error")
@@ -655,7 +660,7 @@ def editar(venta_id):
     )
     return render_template("ventas/editar.html", v=venta, lineas=lineas,
                            productos=productos, paso=2, admin_edit=admin,
-                           iva_porcentaje=services.iva_porcentaje_actual())
+                           iva_porcentaje=services.IVA_PORCENTAJE)
 
 
 @bp.route("/<int:venta_id>/armado/confirmar-admin", methods=["POST"])

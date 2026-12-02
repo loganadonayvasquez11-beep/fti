@@ -99,7 +99,8 @@ def vendedor_detalle(vid):
                   (SELECT MIN(vencimiento) FROM v_deudas d WHERE d.cliente_id = c.id AND d.estado='activa' AND d.saldo_usd > 0.005) AS prox_venc
              FROM clientes c WHERE c.vendedor_id = ? AND c.activo = 1 ORDER BY deuda_usd DESC, c.nombre""", (vid,))
     ventas = query("""SELECT v.*, c.nombre AS cliente FROM ventas v JOIN clientes c ON c.id = v.cliente_id
-                       WHERE v.vendedor_id = ? ORDER BY v.id DESC LIMIT 10""", (vid,))
+                       WHERE v.vendedor_id = ? AND v.estado != 'anulada'
+                       ORDER BY v.id DESC LIMIT 10""", (vid,))
     otros = query("SELECT id, nombre FROM usuarios WHERE rol='vendedor' AND activo=1 AND id != ? ORDER BY nombre", (vid,))
     totales = query(
         """SELECT COALESCE(SUM(saldo_usd),0) AS por_cobrar,
@@ -197,9 +198,8 @@ def configuracion():
             set_config(clave, f.get(clave, "").strip())
         set_config("dias_por_vencer", max(to_int(f.get("dias_por_vencer"), 3), 0))
         set_config("stock_alerta_defecto", max(to_float(f.get("stock_alerta_defecto"), 10), 0))
-        set_config("iva_aplicado", "1" if f.get("iva_aplicado") else "0")
         set_config("contado_requiere_aprobacion", "1" if f.get("contado_requiere_aprobacion") else "0")
-        audit("configuracion", "datos de empresa, reglas e IVA actualizados")
+        audit("configuracion", "datos de empresa y reglas actualizados")
         aviso("Configuración guardada.")
         return redirect(url_for("admin.configuracion"))
     cfg = {r["clave"]: r["valor"] for r in query("SELECT clave, valor FROM configuracion")}

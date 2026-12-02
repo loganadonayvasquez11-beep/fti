@@ -51,7 +51,7 @@
     </div>
     <div class="table-wrap">
       <table class="stack lineas compacta">
-        <thead><tr><th>Producto</th><th>Cantidad</th><th>Unidad</th><th>Precio unitario sin IVA</th><th class="r">Subtotal sin IVA</th><th></th></tr></thead>
+        <thead><tr><th>Producto</th><th>Cantidad</th><th>Unidad</th><th>Precio unitario</th><th class="r">Subtotal</th><th></th></tr></thead>
         <tbody id="lineas-pedido">
           {% for l in lineas %}
           <tr class="linea" data-producto="{{ l.producto_id }}">
@@ -77,6 +77,11 @@
     <div class="cols">
       <label>Descuento (%)<input type="number" min="0" max="100" step="1" name="descuento_porcentaje" id="descuento" value="{{ v.descuento_porcentaje }}"><small class="muted">Solo números enteros, de 0 a 100.</small></label>
       <label>Nota (opcional)<input name="nota" value="{{ v.nota or '' }}"></label>
+      <fieldset class="seg">
+        <legend>Impuesto</legend>
+        <label class="radio"><input type="radio" name="iva_aplicado" value="1" {{ 'checked' if v.iva_porcentaje }}> CON IMPUESTO</label>
+        <label class="radio"><input type="radio" name="iva_aplicado" value="0" {{ 'checked' if not v.iva_porcentaje }}> SIN IMPUESTO</label>
+      </fieldset>
     </div>
   </section>
 
@@ -84,7 +89,7 @@
     <div class="total-box">
       <div><span>Subtotal</span><b id="total-subtotal">0,00</b></div>
       <div><span>Descuento (<span id="total-descuento-porcentaje">{{ v.descuento_porcentaje }}</span>%)</span><b id="total-descuento">0,00</b></div>
-      <div><span>{% if iva_porcentaje %}IVA ({{ iva_porcentaje }}%){% else %}IVA (no aplicado){% endif %}</span><b id="total-iva">0,00</b></div>
+      <div id="fila-iva" {{ 'hidden' if not v.iva_porcentaje }}><span>IVA aplicado ({{ iva_porcentaje }}%)</span><b id="total-iva">0,00</b></div>
       <div class="grande"><span>Total</span><b id="total-final">0,00</b></div>
     </div>
     <div class="actions">
@@ -117,10 +122,14 @@
     subtotal = Math.round(subtotal * 100) / 100;
     const descuentoPorcentaje = Number(document.getElementById('descuento').value) || 0;
     const descuento = Math.round((subtotal * descuentoPorcentaje / 100 + Number.EPSILON) * 100) / 100;
-    const iva = Math.round((Math.max(subtotal - descuento, 0) * ivaPorcentaje / 100 + Number.EPSILON) * 100) / 100;
+    const aplicaIva = form.querySelector('[name="iva_aplicado"]:checked').value === '1';
+    const iva = aplicaIva
+      ? Math.round((Math.max(subtotal - descuento, 0) * ivaPorcentaje / 100 + Number.EPSILON) * 100) / 100
+      : 0;
     document.getElementById('total-subtotal').textContent = fmt(subtotal);
     document.getElementById('total-descuento').textContent = fmt(descuento);
     document.getElementById('total-iva').textContent = fmt(iva);
+    document.getElementById('fila-iva').hidden = !aplicaIva;
     document.getElementById('total-descuento-porcentaje').textContent = descuentoPorcentaje;
     document.getElementById('total-final').textContent = fmt(Math.max(subtotal - descuento, 0) + iva);
   }
@@ -229,6 +238,7 @@
   });
 
   document.getElementById('descuento').addEventListener('input', recalcular);
+  form.querySelectorAll('[name="iva_aplicado"]').forEach(opcion => opcion.addEventListener('change', recalcular));
   form.addEventListener('submit', event => {
     if (!cuerpo.querySelector('tr.linea')) {
       event.preventDefault();

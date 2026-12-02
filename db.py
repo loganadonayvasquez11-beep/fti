@@ -111,7 +111,6 @@ CONFIG_POR_DEFECTO = {
     "empresa_rif": "",
     "empresa_direccion": "",
     "empresa_telefono": "",
-    "iva_aplicado": "1",
     "contado_requiere_aprobacion": "0",
     "dias_por_vencer": "3",
     "stock_alerta_defecto": "10",

@@ -28,6 +28,11 @@
         <label class="radio"><input type="radio" name="tipo_pago" value="contado" {{ 'checked' if p.tipo_pago == 'contado' }}> Contado</label>
         <label class="radio"><input type="radio" name="tipo_pago" value="credito" {{ 'checked' if p.tipo_pago == 'credito' }}> Crédito</label>
       </fieldset>
+      <fieldset class="seg">
+        <legend>Impuesto</legend>
+        <label class="radio"><input type="radio" name="iva_aplicado" value="1" {{ 'checked' if p.iva_porcentaje }}> CON IMPUESTO</label>
+        <label class="radio"><input type="radio" name="iva_aplicado" value="0" {{ 'checked' if not p.iva_porcentaje }}> SIN IMPUESTO</label>
+      </fieldset>
       <label>Cuota inicial estimada ($)<input type="number" data-decimal-input min="0" step="0.01" name="cuota_inicial" value="{{ '%.2f' % p.cuota_inicial }}"></label>
       <label>Método de pago
         <select name="metodo_pago">
@@ -64,7 +69,7 @@
     </div>
     <div class="table-wrap">
       <table class="stack lineas compacta">
-        <thead><tr><th>Producto</th><th>Cantidad</th><th>Unidad</th><th>Precio unitario sin IVA</th><th class="r">Subtotal sin IVA</th><th></th></tr></thead>
+        <thead><tr><th>Producto</th><th>Cantidad</th><th>Unidad</th><th>Precio unitario</th><th class="r">Subtotal</th><th></th></tr></thead>
         <tbody id="lineas-presupuesto">
           {% for l in lineas %}
           <tr class="linea" data-producto="{{ l.producto_id }}">
@@ -96,7 +101,7 @@
     <div class="total-box">
       <div><span>Subtotal</span><b id="total-subtotal">0,00</b></div>
       <div><span>Descuento (<span id="total-descuento-porcentaje">{{ p.descuento_porcentaje }}</span>%)</span><b id="total-descuento">0,00</b></div>
-      <div><span>{% if iva_porcentaje %}IVA ({{ iva_porcentaje }}%){% else %}IVA (no aplicado){% endif %}</span><b id="total-iva">0,00</b></div>
+      <div id="fila-iva" {{ 'hidden' if not p.iva_porcentaje }}><span>IVA aplicado ({{ iva_porcentaje }}%)</span><b id="total-iva">0,00</b></div>
       <div class="grande"><span>Total</span><b id="total-final">0,00</b></div>
     </div>
     <div class="actions">
@@ -128,10 +133,14 @@
     subtotal = Math.round(subtotal * 100) / 100;
     const descuentoPorcentaje = Number(document.getElementById('descuento').value) || 0;
     const descuento = Math.round((subtotal * descuentoPorcentaje / 100 + Number.EPSILON) * 100) / 100;
-    const iva = Math.round((Math.max(subtotal - descuento, 0) * ivaPorcentaje / 100 + Number.EPSILON) * 100) / 100;
+    const aplicaIva = document.querySelector('[name="iva_aplicado"]:checked').value === '1';
+    const iva = aplicaIva
+      ? Math.round((Math.max(subtotal - descuento, 0) * ivaPorcentaje / 100 + Number.EPSILON) * 100) / 100
+      : 0;
     document.getElementById('total-subtotal').textContent = fmt(subtotal);
     document.getElementById('total-descuento').textContent = fmt(descuento);
     document.getElementById('total-iva').textContent = fmt(iva);
+    document.getElementById('fila-iva').hidden = !aplicaIva;
     document.getElementById('total-descuento-porcentaje').textContent = descuentoPorcentaje;
     document.getElementById('total-final').textContent = fmt(Math.max(subtotal - descuento, 0) + iva);
   }
@@ -225,6 +234,7 @@
     }
   });
   document.getElementById('descuento').addEventListener('input', recalcular);
+  document.querySelectorAll('[name="iva_aplicado"]').forEach(opcion => opcion.addEventListener('change', recalcular));
   document.getElementById('editar-presupuesto').addEventListener('submit', event => {
     if (!cuerpo.querySelector('tr.linea')) {
       event.preventDefault();

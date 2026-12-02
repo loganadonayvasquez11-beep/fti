@@ -335,7 +335,7 @@ def _pdf_venta(v, det, deuda=None, titulo="NOTA DE ENTREGA", numero=None, es_pre
     ]))
     el += [ti, Spacer(1, 10)]
 
-    filas = [["Código", "Producto", "Cant.", f"Precio sin IVA ({m})", f"Subtotal sin IVA ({m})"]]
+    filas = [["Código", "Producto", "Cant.", f"Precio unitario ({m})", f"Subtotal ({m})"]]
     for d in det:
         filas.append([d["codigo"], _p(d["nombre"]), fmt_qty(d["cantidad"]),
                       fmt_num(d["precio_unit"]), fmt_num(d["subtotal"])])
@@ -354,8 +354,8 @@ def _pdf_venta(v, det, deuda=None, titulo="NOTA DE ENTREGA", numero=None, es_pre
             f"Descuento ({v['descuento_porcentaje']}%)",
             "- " + fmt_money(v["descuento"], m),
         ])
-    etiqueta_iva = f"IVA ({v['iva_porcentaje']}%)" if v["iva_porcentaje"] else "IVA (no aplicado)"
-    tot.append([etiqueta_iva, fmt_money(v["iva"], m)])
+    if v["iva_porcentaje"]:
+        tot.append([f"IVA aplicado ({v['iva_porcentaje']}%)", fmt_money(v["iva"], m)])
     tot.append(["TOTAL", fmt_money(v["total"], m)])
     tt = Table(tot, colWidths=[45 * mm, 45 * mm], hAlign="RIGHT")
     fila_total = len(tot) - 1
