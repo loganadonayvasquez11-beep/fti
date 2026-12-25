@@ -76,9 +76,14 @@
         <label class="radio"><input type="radio" name="iva_aplicado" value="1" {{ 'checked' if b.get('iva_aplicado') == '1' }}> CON IMPUESTO</label>
         <label class="radio"><input type="radio" name="iva_aplicado" value="0" {{ 'checked' if b.get('iva_aplicado', '0') != '1' }}> SIN IMPUESTO</label>
       </fieldset>
-      <label id="campo-dias">Plazo para pagar
+      <div id="campo-dias" class="plazo-campo"><span>Plazo para pagar</span>
         <b class="plazo-valor" id="plazo-texto">—</b>
-        <small class="muted">Lo asigna el sistema según el monto (menos de 250 $: 15 días · menos de 600 $: 20 días · 600 $ o más: 30 días). Solo el administrador puede cambiarlo.</small></label>
+        <small class="muted">Lo asigna el sistema según el monto (menos de 250 $: 15 días · menos de 600 $: 20 días · 600 $ o más: 30 días).</small>
+        {% if g.user.rol == 'admin' %}<label>Días de crédito para esta venta (opcional)
+          <input type="number" name="dias_credito" min="1" step="1" value="{{ b.get('dias_credito', '') }}" placeholder="Usar plazo del cliente o automático">
+          <small class="muted">Déjalo vacío para usar el plazo del cliente o el cálculo automático.</small>
+        </label>{% endif %}
+      </div>
       <label id="campo-inicial">Cuota inicial (opcional)<input type="number" data-decimal-input min="0" step="0.01" name="cuota_inicial" id="cuota-inicial" value="{{ b.get('cuota_inicial', '0') or '0' }}" placeholder="0,00"><small class="muted">En crédito, se registra como primer abono.</small></label>
       <label id="campo-metodo">Método de pago
         <select name="metodo_pago">

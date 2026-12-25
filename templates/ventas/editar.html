@@ -25,6 +25,27 @@
     </label>
     <p class="hint">En ventas a crédito, el vencimiento se recalcula desde esta fecha si todavía no se ha registrado la salida.</p>
   </section>
+  <section class="card form">
+    <h2>Cliente y plazo de crédito</h2>
+    <div class="cols">
+      <label>Cliente
+        <select name="cliente_id" required>
+          {% for c in clientes %}
+          <option value="{{ c.id }}" {{ 'selected' if c.id == v.cliente_id }}>
+            {{ c.nombre }}{{ ' (inactivo)' if not c.activo }}
+          </option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>Días de crédito
+        <input type="number" name="dias_credito" min="1" step="1"
+               value="{{ v.dias_credito if v.tipo_pago == 'credito' else '' }}"
+               placeholder="Usar plazo del cliente o automático">
+        <small class="muted">Solo aplica si la venta es a crédito. Vacío: plazo del cliente o cálculo automático.</small>
+      </label>
+    </div>
+    <p class="hint">Si cambias el cliente, la deuda asociada y su historial de abonos se conservarán vinculados a la venta y pasarán al cliente seleccionado.</p>
+  </section>
   {% endif %}
   <section class="card form">
     <h2>Productos del pedido</h2>

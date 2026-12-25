@@ -4,7 +4,7 @@ from decimal import Decimal, ROUND_HALF_UP
 
 from flask import g
 
-from db import get_db, query
+from db import get_db, is_postgresql, query
 
 from utils import ahora, hoy, parse_decimal_input, sumar_dias, to_float, to_int
 
@@ -202,7 +202,7 @@ def _totales_presupuesto(borrador, lineas, iva_porcentaje=None):
     return subtotal, descuento_porcentaje, descuento, iva, total
 
 
-def resumen_venta(vendedor_id, borrador, carrito, permitir_cliente_otro_vendedor=False):
+def resumen_venta(vendedor_id, borrador, carrito, permitir_cliente_otro_vendedor=False, admin=False):
     db = get_db()
     sql_cliente = "SELECT * FROM clientes WHERE id = ? AND activo = 1"
     args_cliente = [to_int(borrador.get("cliente_id"))]
@@ -233,7 +233,12 @@ def resumen_venta(vendedor_id, borrador, carrito, permitir_cliente_otro_vendedor
         "iva": iva, "iva_porcentaje": iva_porcentaje, "total": total,
         "total_usd": total_usd, "cuota_inicial": cuota, "metodo_pago": borrador.get("metodo_pago", ""),
         "nota": borrador.get("nota", ""),
-        "dias": dias_credito_para(cliente, total_usd) if tipo_pago == "credito" else 0,
+        "dias": (
+            dias_credito_con_override(
+                cliente, total_usd, borrador.get("dias_credito") if admin else None, hoy()
+            )
+            if tipo_pago == "credito" else 0
+        ),
         "auto": tipo_pago == "contado" and get_config("contado_requiere_aprobacion", "0") != "1",
     }
 
@@ -404,6 +409,27 @@ def dias_credito_para(cliente, total_usd):
     return fijos if fijos > 0 else dias_credito_automatico(total_usd)
 
 
+def dias_credito_con_override(cliente, total_usd, dias_override=None, fecha_base=None):
+    if dias_override is None or not str(dias_override).strip():
+        return dias_credito_para(cliente, total_usd)
+    texto = str(dias_override).strip()
+    if not re.fullmatch(r"[0-9]+", texto):
+        raise ValueError("Los días de crédito deben ser un número entero mayor que cero.")
+    try:
+        dias = int(texto)
+    except ValueError:
+        raise ValueError("Los días de crédito deben ser un número entero mayor que cero.") from None
+    if dias <= 0:
+        raise ValueError("Los días de crédito deben ser un número entero mayor que cero.")
+    try:
+        inicio = datetime.strptime(str(fecha_base or hoy())[:10], "%Y-%m-%d").date()
+    except ValueError:
+        raise ValueError("No se pudo calcular el vencimiento de la venta.") from None
+    if dias > (datetime.max.date() - inicio).days:
+        raise ValueError("El plazo de crédito supera el rango de fechas permitido.")
+    return dias
+
+
 def stock_alerta_defecto():
     return max(to_float(get_config("stock_alerta_defecto", "10"), 10.0), 0.0)
 
@@ -470,7 +496,7 @@ def saldo_cliente_usd(cliente_id):
     return fila["s"]
 
 
-def crear_venta(vendedor_id, form, items, permitir_cliente_otro_vendedor=False):
+def crear_venta(vendedor_id, form, items, permitir_cliente_otro_vendedor=False, admin=False):
     db = get_db()
 
     sql_cliente = "SELECT * FROM clientes WHERE id = ? AND activo = 1"
@@ -531,7 +557,12 @@ def crear_venta(vendedor_id, form, items, permitir_cliente_otro_vendedor=False):
     total = round(subtotal - descuento + iva, 2)
     total_usd = a_usd(total, moneda, tasa)
 
-    dias = dias_credito_para(cliente, total_usd) if tipo_pago == "credito" else 0
+    dias = (
+        dias_credito_con_override(
+            cliente, total_usd, form.get("dias_credito") if admin else None, hoy()
+        )
+        if tipo_pago == "credito" else 0
+    )
 
     cuota_inicial = round(parse_decimal_input(form.get("cuota_inicial"), "La cuota inicial", 0), 2) if tipo_pago == "credito" else 0.0
     if cuota_inicial > total + 0.005:
@@ -597,7 +628,8 @@ def crear_venta(vendedor_id, form, items, permitir_cliente_otro_vendedor=False):
 
 
 def editar_venta_pendiente(venta_id, vendedor_id, items, descuento_porcentaje, nota, admin=False,
-                           fecha_compra=None, iva_aplicado=None, tipo_pago=None):
+                           fecha_compra=None, iva_aplicado=None, tipo_pago=None,
+                           cliente_id=None, dias_credito_override=None):
     db = get_db()
     fecha_compra_nueva = None
     if fecha_compra:
@@ -624,9 +656,12 @@ def editar_venta_pendiente(venta_id, vendedor_id, items, descuento_porcentaje, n
             raise ValueError("La venta cambió de estado; vuelve a cargarla e inténtalo de nuevo.")
 
         originales = _detalles_agrupados(db, venta_id)
-        cliente = db.execute("SELECT * FROM clientes WHERE id = ?", (venta["cliente_id"],)).fetchone()
-        if cliente is None:
-            raise ValueError("El cliente de este pedido ya no está disponible.")
+        cliente_id_nuevo = venta["cliente_id"]
+        if admin and cliente_id is not None and str(cliente_id).strip():
+            cliente_id_nuevo = to_int(cliente_id)
+        cliente = db.execute("SELECT * FROM clientes WHERE id = ?", (cliente_id_nuevo,)).fetchone()
+        if cliente is None or (cliente_id_nuevo != venta["cliente_id"] and not cliente["activo"]):
+            raise ValueError("Selecciona un cliente activo.")
 
         lineas, pedido, ids = [], {}, set()
         for item in items:
@@ -680,6 +715,9 @@ def editar_venta_pendiente(venta_id, vendedor_id, items, descuento_porcentaje, n
         total_usd = a_usd(total, venta["moneda"], venta["tasa"])
 
         deuda = db.execute("SELECT * FROM deudas WHERE venta_id = ?", (venta_id,)).fetchone()
+        if deuda and cliente_id_nuevo != venta["cliente_id"]:
+            db.execute("UPDATE deudas SET cliente_id = ? WHERE id = ?", (cliente_id_nuevo, deuda["id"]))
+        fecha_deuda = fecha_compra_nueva if fecha_compra_nueva else venta["fecha"]
         dias_credito = venta["dias_credito"]
         abono_inicial = 0.0
         armado = db.execute("SELECT * FROM armados WHERE venta_id = ?", (venta_id,)).fetchone()
@@ -692,7 +730,9 @@ def editar_venta_pendiente(venta_id, vendedor_id, items, descuento_porcentaje, n
             admin and venta["estado"] == "aprobada" and armado_requerido and cantidades_cambiaron
         )
         if nuevo_tipo_pago == "credito":
-            dias_credito = dias_credito_para(cliente, total_usd)
+            dias_credito = dias_credito_con_override(
+                cliente, total_usd, dias_credito_override if admin else None, fecha_deuda
+            )
             if deuda:
                 abono_inicial = db.execute(
                     "SELECT COALESCE(SUM(monto_usd), 0) AS total FROM abonos WHERE deuda_id = ? AND anulado = 0",
@@ -714,10 +754,10 @@ def editar_venta_pendiente(venta_id, vendedor_id, items, descuento_porcentaje, n
             dias_credito = 0
 
         db.execute(
-            """UPDATE ventas SET tipo_pago = ?, pagada = ?, subtotal = ?, descuento_porcentaje = ?, descuento = ?,
+            """UPDATE ventas SET cliente_id = ?, tipo_pago = ?, pagada = ?, subtotal = ?, descuento_porcentaje = ?, descuento = ?,
                iva = ?, iva_porcentaje = ?, total = ?, total_usd = ?,
                dias_credito = ?, nota = ?, fecha = COALESCE(?, fecha) WHERE id = ?""",
-            (nuevo_tipo_pago,
+            (cliente_id_nuevo, nuevo_tipo_pago,
              1 if nuevo_tipo_pago == "contado" and venta["estado"] == "aprobada" else 0,
              subtotal, descuento_porcentaje, descuento, iva, iva_porcentaje, total, total_usd, dias_credito, (nota or "").strip(),
              fecha_compra_nueva, venta_id),
@@ -741,7 +781,6 @@ def editar_venta_pendiente(venta_id, vendedor_id, items, descuento_porcentaje, n
                  linea["precio_unit"], linea["modificado"], linea["subtotal"]),
             )
         if nuevo_tipo_pago == "credito":
-            fecha_deuda = fecha_compra_nueva if fecha_compra_nueva else venta["fecha"]
             armado_tiene_salida = bool(armado and armado["fecha_salida"])
             if venta["estado"] == "pendiente" or (armado_requerido and not armado_tiene_salida):
                 nuevo_estado = "pendiente"
@@ -759,7 +798,7 @@ def editar_venta_pendiente(venta_id, vendedor_id, items, descuento_porcentaje, n
                     """INSERT INTO deudas (cliente_id, vendedor_id, venta_id, concepto, monto_usd, fecha,
                        dias_credito, vencimiento, estado, creado_por)
                        VALUES (?,?,?,?,?,?,?,?,?,?)""",
-                    (venta["cliente_id"], venta["vendedor_id"], venta_id,
+                    (cliente_id_nuevo, venta["vendedor_id"], venta_id,
                      f"Venta {venta['numero']}", total_usd, fecha_deuda, dias_credito, vencimiento,
                      nuevo_estado, vendedor_id),
                 )
@@ -794,6 +833,10 @@ def editar_venta_pendiente(venta_id, vendedor_id, items, descuento_porcentaje, n
 
     accion = "venta_editada_admin" if admin else "venta_pendiente_editada"
     detalle = f"{venta['numero']} total_usd={total_usd} productos={len(lineas)}"
+    if cliente_id_nuevo != venta["cliente_id"]:
+        detalle += f" cliente={venta['cliente_id']}->{cliente_id_nuevo}"
+    if dias_credito != venta["dias_credito"]:
+        detalle += f" dias_credito={venta['dias_credito']}->{dias_credito}"
     if fecha_compra_nueva:
         detalle += f" fecha_compra={fecha_compra_nueva}"
     if reiniciar_armado:
@@ -898,6 +941,7 @@ def recalcular_deuda(db, deuda_id):
 
 def registrar_abono(deuda_id, monto, moneda, metodo, referencia, nota, usuario):
     db = get_db()
+    postgres = is_postgresql(db)
     if usuario["rol"] == "vendedor":
         raise ValueError("Los vendedores no tienen permiso para registrar abonos.")
     d = db.execute("SELECT * FROM v_deudas WHERE id = ?", (deuda_id,)).fetchone()
@@ -920,12 +964,13 @@ def registrar_abono(deuda_id, monto, moneda, metodo, referencia, nota, usuario):
     with db:
         cur = db.execute(
             """INSERT INTO abonos (deuda_id, fecha, monto, moneda, tasa, monto_usd, metodo, referencia,
-               nota, registrado_por) VALUES (?,?,?,?,?,?,?,?,?,?)""",
+               nota, registrado_por) VALUES (?,?,?,?,?,?,?,?,?,?)""" + (" RETURNING id" if postgres else ""),
             (deuda_id, ahora(), round(monto, 2), moneda, tasa, monto_usd, metodo, referencia, nota, usuario["id"]),
         )
+        abono_id = cur.fetchone()["id"] if postgres else cur.lastrowid
         recalcular_deuda(db, deuda_id)
     audit("abono_registrado", f"deuda #{deuda_id} monto={monto:.2f} {moneda}")
-    return cur.fetchone()["id"]
+    return abono_id
 
 
 def anular_abono(abono_id):

@@ -366,6 +366,7 @@ tr.modificado td { background: rgba(252, 211, 77, .07); }
 .color-picker form { margin: 0; }
 .color-picker .btn.sel { outline: 2px solid var(--accent); }
 .plazo-valor { display: block; font-size: 16px; padding: 6px 0; }
+.plazo-campo { display: flex; flex-direction: column; gap: 5px; font-size: 13px; color: var(--text-2); }
 .fijo-nota { display: block; color: var(--muted); font-size: 12px; margin-top: 4px; }
 
 

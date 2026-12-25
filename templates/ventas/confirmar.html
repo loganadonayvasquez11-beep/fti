@@ -32,7 +32,7 @@
       <dt>Precio</dt><dd>Al mayor</dd>
       <dt>Forma de pago</dt><dd>{{ 'Crédito' if cred else 'Contado' }}{% if r.metodo_pago %} · {{ r.metodo_pago }}{% endif %}</dd>
       {% if cred %}
-      <dt>Plazo</dt><dd>{{ r.dias }} días <small class="muted">(solo el administrador puede cambiarlo)</small></dd>
+      <dt>Plazo</dt><dd>{{ r.dias }} días <small class="muted">(configurable por el administrador en el carrito)</small></dd>
       {% if r.cuota_inicial > 0 %}<dt>Cuota inicial</dt><dd>{{ r.cuota_inicial|money(r.moneda) }}</dd>{% endif %}
       {% endif %}
       {% if r.nota %}<dt>Nota</dt><dd>{{ r.nota }}</dd>{% endif %}

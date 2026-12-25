@@ -68,7 +68,11 @@
     const opt = document.getElementById('cliente').selectedOptions[0];
     const fijo = opt ? (parseInt(opt.dataset.dias, 10) || 0) : 0;
     const auto = totalUsd < 250 ? 15 : (totalUsd < 600 ? 20 : 30);
-    document.getElementById('plazo-texto').textContent = fijo > 0 ? `${fijo} días (fijado por el administrador)` : `${auto} días`;
+    const diasManual = form.querySelector('[name=dias_credito]');
+    const plazoManual = diasManual ? diasManual.value.trim() : '';
+    document.getElementById('plazo-texto').textContent = plazoManual
+      ? `${plazoManual} días (definidos por el administrador)`
+      : fijo > 0 ? `${fijo} días (fijado por el administrador)` : `${auto} días`;
   }
 
 
@@ -92,6 +96,8 @@
   form.querySelectorAll('[name=iva_aplicado]').forEach(r => r.addEventListener('change', recalcular));
   document.getElementById('descuento').addEventListener('input', recalcular);
   document.getElementById('cliente').addEventListener('change', actualizarPlazo);
+  const diasManual = form.querySelector('[name=dias_credito]');
+  if (diasManual) diasManual.addEventListener('input', actualizarPlazo);
 
 
   recalcular();

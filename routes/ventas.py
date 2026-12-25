@@ -242,6 +242,7 @@ def carrito():
                     precios[pid] = escrito
         _guardar_borrador({
             "cliente_id": f.get("cliente_id", ""),
+            "dias_credito": f.get("dias_credito", "") if g.user["rol"] == "admin" else "",
             "tipo_pago": f.get("tipo_pago", "credito"), "metodo_pago": f.get("metodo_pago", ""),
             "iva_aplicado": f.get("iva_aplicado", "0"),
             "cuota_inicial": f.get("cuota_inicial", ""),
@@ -256,6 +257,7 @@ def carrito():
             services.resumen_venta(
                 g.user["id"], _borrador(), cart,
                 permitir_cliente_otro_vendedor=(g.user["rol"] == "admin"),
+                admin=(g.user["rol"] == "admin"),
             )
             return redirect(url_for("ventas.confirmar"))
         except ValueError as e:
@@ -310,6 +312,7 @@ def confirmar():
             venta_id = services.crear_venta(
                 vendedor_responsable, b, items,
                 permitir_cliente_otro_vendedor=permitir_cliente_otro_vendedor,
+                admin=(g.user["rol"] == "admin"),
             )
         except ValueError as e:
             aviso(str(e), "error")
@@ -332,6 +335,7 @@ def confirmar():
         r = services.resumen_venta(
             g.user["id"], b, cart,
             permitir_cliente_otro_vendedor=permitir_cliente_otro_vendedor,
+            admin=(g.user["rol"] == "admin"),
         )
     except ValueError as e:
         aviso(str(e), "error")
@@ -641,6 +645,8 @@ def editar(venta_id):
                 fecha_compra=request.form.get("fecha_compra") if admin else None,
                 iva_aplicado=request.form.get("iva_aplicado", "0"),
                 tipo_pago=request.form.get("tipo_pago", venta["tipo_pago"]),
+                cliente_id=request.form.get("cliente_id") if admin else None,
+                dias_credito_override=request.form.get("dias_credito") if admin else None,
             )
         except ValueError as e:
             aviso(str(e), "error")
@@ -659,8 +665,12 @@ def editar(venta_id):
     productos = query(
         "SELECT id, codigo, nombre, unidad, precio_mayor_usd, stock FROM productos WHERE activo = 1 AND stock > 0 ORDER BY nombre"
     )
+    clientes = query(
+        "SELECT id, nombre, activo FROM clientes WHERE activo = 1 OR id = ? ORDER BY nombre",
+        (venta["cliente_id"],),
+    ) if admin else []
     return render_template("ventas/editar.html", v=venta, lineas=lineas,
-                           productos=productos, paso=2, admin_edit=admin,
+                           productos=productos, clientes=clientes, paso=2, admin_edit=admin,
                            iva_porcentaje=services.IVA_PORCENTAJE)
 
 
