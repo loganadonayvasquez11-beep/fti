@@ -3,6 +3,10 @@
 {% block titulo %}{{ 'Panel general' if g.user.rol == 'admin' else 'Mi panel' }}{% endblock %}
 {% block contenido %}
 <section class="stats">
+  {% if g.user.rol == 'admin' %}
+  <a class="stat link" href="{{ url_for('catalogo.productos') }}"><span>Total de referencias</span><b>{{ r.inventario.referencias }}</b><small>productos activos en el catálogo</small></a>
+  <a class="stat link" href="{{ url_for('catalogo.productos') }}"><span>Valor total del inventario</span><b>$ {{ r.inventario.valor_total_usd|num }}</b><small>existencias × precio unitario al mayor</small></a>
+  {% endif %}
   <div class="stat"><span>Vendido este mes</span><b>$ {{ r.ventas_mes.t|num }}</b><small>{{ r.ventas_mes.n }} ventas aprobadas</small></div>
   <a class="stat link" href="{{ url_for('panel.cobros_mes') }}"><span>Pagado</span><b>$ {{ r.cobrado_mes|num }}</b><small>Ver pagos recibidos este mes</small></a>
   <a class="stat link {{ 'deuda-roja' if r.por_cobrar.t > 0.005 }}" href="{{ url_for('deudas.lista') }}"><span>Por cobrar</span><b>$ {{ r.por_cobrar.t|num }}</b><small>{{ r.por_cobrar.n }} deudas activas</small></a>

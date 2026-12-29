@@ -1279,6 +1279,12 @@ def resumen_panel(usuario):
 
     r = {}
     if es_admin:
+        r["inventario"] = uno(
+            """SELECT COUNT(*) AS referencias,
+                      COALESCE(SUM(stock * precio_mayor_usd), 0) AS valor_total_usd
+                 FROM productos
+                WHERE activo = 1"""
+        )
         r["ventas_mes"] = uno(
             """SELECT COALESCE(SUM(total_usd),0) AS t, COUNT(*) AS n FROM ventas
                 WHERE estado='aprobada' AND substr(fecha,1,7)=?""", (mes,))
