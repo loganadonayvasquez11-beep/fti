@@ -743,6 +743,11 @@ button:disabled, input:disabled, select:disabled, textarea:disabled {
   color: var(--text-2); font: inherit; cursor: pointer; }
 .report-mode:hover { background: var(--hover); color: var(--text); }
 .report-mode.selected { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.report-owner-filter { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; }
+.report-owner-filter h2 { margin: 0 0 3px; }
+.report-owner-filter p { margin: 0; }
+.report-owner-modes { flex: none; }
+.report-owner-hint { margin: -8px 0 16px; }
 .report-filter-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); align-items: end; gap: 12px; margin-top: 18px; }
 .report-filter-fields label { display: grid; gap: 5px; color: var(--muted); font-size: 12px; }
 .report-filter-fields input, .report-filter-fields select { width: 100%; min-width: 0; }
@@ -793,4 +798,43 @@ button:disabled, input:disabled, select:disabled, textarea:disabled {
   .report-modes { gap: 2px; padding: 3px; }
   .report-mode { font-size: 12px; }
   .report-jump { margin-right: -10px; margin-left: -10px; }
+}
+
+.abonos-calendario { overflow: hidden; }
+.calendario-cabecera { display: flex; align-items: center; justify-content: center; gap: 16px; margin-bottom: 16px; }
+.calendario-cabecera h2 { min-width: 180px; margin: 0; text-align: center; font-size: 19px; }
+.calendario-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.calendario-dias-semana { color: var(--muted); font-size: 12px; font-weight: 600; text-align: center; }
+.calendario-dias-semana > div { padding: 8px 4px; }
+.calendario-mes { border-top: 1px solid var(--stroke); border-left: 1px solid var(--stroke); }
+.dia-calendario {
+  display: flex; min-width: 0; min-height: 100px; flex-direction: column; align-items: flex-start; gap: 4px;
+  padding: 8px; border-right: 1px solid var(--stroke); border-bottom: 1px solid var(--stroke);
+  color: var(--text-2); text-decoration: none; transition: background .15s, box-shadow .15s;
+}
+.dia-calendario:hover { background: var(--hover); color: var(--text); text-decoration: none; }
+.dia-calendario.fuera-mes { color: #646a73; background: rgba(0, 0, 0, .12); }
+.dia-calendario.hoy .dia-numero { color: var(--accent-2); font-weight: 700; }
+.dia-calendario.seleccionado { background: var(--active); box-shadow: inset 0 0 0 1px var(--accent); }
+.dia-numero { font-size: 13px; font-weight: 600; }
+.dia-conteo { color: var(--muted); font-size: 11px; }
+.dia-total { color: var(--ok); font-size: 12px; font-weight: 700; }
+.abonos-dia { display: grid; gap: 8px; }
+.abono-dia { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px; border: 1px solid var(--stroke); border-radius: var(--radius); background: var(--card-2); }
+.abono-dia-info, .abono-dia-monto { display: flex; min-width: 0; flex-direction: column; gap: 3px; }
+.abono-dia-info small { color: var(--muted); overflow-wrap: anywhere; }
+.abono-dia-monto { align-items: flex-end; white-space: nowrap; }
+.abono-dia.inactivo { opacity: .58; }
+@media (max-width: 720px) {
+  .dia-calendario { min-height: 74px; gap: 2px; padding: 5px 3px; }
+  .dia-numero { font-size: 12px; }
+  .dia-conteo { font-size: 9px; }
+  .dia-total { font-size: 10px; overflow-wrap: anywhere; }
+}
+@media (max-width: 420px) {
+  .dia-calendario { min-height: 62px; padding: 4px 2px; }
+  .dia-conteo { font-size: 8px; }
+  .dia-total { font-size: 9px; }
+  .calendario-cabecera { gap: 10px; }
+  .calendario-cabecera h2 { min-width: 150px; font-size: 17px; }
 }

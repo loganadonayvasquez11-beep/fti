@@ -111,7 +111,10 @@ def migrate_sqlite_to_postgresql(source_path, target):
                     column["name"] for column in source.execute(f'PRAGMA table_info("{table}")')
                 ]
                 target_columns = database.table_columns(target, table)
-                if set(columns) != target_columns:
+                columnas_origen = set(columns)
+                if not database.columnas_compatibles_para_migracion(
+                    table, columnas_origen, target_columns
+                ):
                     raise RuntimeError(
                         f"Las columnas de {table} no coinciden entre SQLite y PostgreSQL."
                     )
@@ -155,6 +158,7 @@ def migrate_sqlite_to_postgresql(source_path, target):
                         if tuple(expected) != tuple(actual[column] for column in columns):
                             raise RuntimeError(f"El contenido migrado de {table} no coincide con SQLite.")
 
+            database.migrar_productos_socios(target, commit=False)
             has_sequences = source.execute(
                 "SELECT 1 FROM sqlite_master WHERE type='table' AND name='sqlite_sequence'"
             ).fetchone()

@@ -51,6 +51,8 @@ CREATE TABLE IF NOT EXISTS productos (
     nombre           TEXT NOT NULL,
     imagen           TEXT DEFAULT NULL,
     categoria_id     INTEGER REFERENCES categorias(id),
+    propietario      TEXT NOT NULL DEFAULT 'Francisco'
+                     CHECK (propietario IN ('Francisco', 'Marcelis')),
     unidad           TEXT NOT NULL DEFAULT 'und',
     costo_usd        REAL NOT NULL DEFAULT 0,
     precio_mayor_usd REAL NOT NULL DEFAULT 0,

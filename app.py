@@ -28,6 +28,7 @@ def create_app():
         if db.table_exists(connection, "usuarios"):
             db.migrar_roles_y_colores(connection)
             db.migrar_solo_mayor(connection)
+            db.migrar_productos_socios(connection)
 
     @app.get("/service-worker.js")
     def service_worker():

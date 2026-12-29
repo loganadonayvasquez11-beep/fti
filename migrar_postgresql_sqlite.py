@@ -127,7 +127,10 @@ def migrate_postgresql_to_sqlite(source_url, destination_path):
                     ).fetchall()
                 ]
                 target_columns = database.table_columns(target, table)
-                if set(columns) != target_columns:
+                columnas_origen = set(columns)
+                if not database.columnas_compatibles_para_migracion(
+                    table, columnas_origen, target_columns
+                ):
                     raise RuntimeError(
                         f"Las columnas de {table} no coinciden entre PostgreSQL y SQLite. "
                         "Actualiza primero el esquema de origen."
@@ -183,6 +186,7 @@ def migrate_postgresql_to_sqlite(source_url, destination_path):
                                 f"El contenido migrado no coincide en la tabla {table}."
                             )
 
+            database.migrar_productos_socios(target, commit=False)
             violations = target.execute("PRAGMA foreign_key_check").fetchall()
             if violations:
                 raise RuntimeError(

@@ -12,7 +12,7 @@
       <th>Vendedor</th><th>Registrado por</th><th>Método</th><th class="r">Monto</th></tr></thead>
     <tbody>{% for cobro in cobros %}
       <tr>
-        <td data-label="Fecha de cobro">{{ cobro.fecha|fechahora }}</td>
+        <td data-label="Fecha de cobro">{{ cobro.fecha|fecha if cobro.tipo == 'Abono' else cobro.fecha|fechahora }}</td>
         <td data-label="Tipo">{{ cobro.tipo }}</td>
         <td data-label="Venta/deuda">
           {% if cobro.venta_id %}<a href="{{ url_for('ventas.detalle', venta_id=cobro.venta_id) }}">{{ cobro.venta_numero or cobro.referencia }}</a>

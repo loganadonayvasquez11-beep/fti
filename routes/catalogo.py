@@ -2,7 +2,7 @@ from flask import Blueprint, current_app, g, redirect, render_template, request,
 
 import pdf
 from pdf_responses import responder_pdf
-from db import get_db, query
+from db import get_db, propietario_producto, query
 from services import (audit, precios_recientes, registrar_cambio_precio, registrar_movimiento_manual,
                       stock_alerta_defecto)
 from utils import (ahora, aviso, especial_o_admin_required, login_required, roles_required, to_float,
@@ -128,9 +128,9 @@ def producto_nuevo():
         with db:
             cur = db.execute(
                 """INSERT INTO productos (codigo, nombre, imagen, categoria_id, unidad, precio_mayor_usd,
-                   stock_minimo, creado) VALUES (?,?,?,?,?,?,?,?)""",
+                   stock_minimo, propietario, creado) VALUES (?,?,?,?,?,?,?,?,?)""",
                 (d["codigo"], d["nombre"], imagen, d["categoria_id"], d["unidad"], d["mayor"],
-                 d["minimo"], ahora()))
+                 d["minimo"], propietario_producto(d["codigo"]), ahora()))
         producto_id = cur.lastrowid
         inicial = to_float(request.form.get("stock_inicial"))
         if inicial > 0:
@@ -171,8 +171,9 @@ def producto_editar(pid):
         activo = (1 if request.form.get("activo") else 0) if es_admin_ else p["activo"]
         db.execute(
             """UPDATE productos SET codigo=?, nombre=?, imagen=?, categoria_id=?, unidad=?,
-               precio_mayor_usd=?, stock_minimo=?, activo=? WHERE id=?""",
-            (d["codigo"], d["nombre"], imagen, d["categoria_id"], d["unidad"], d["mayor"], minimo, activo, pid))
+               precio_mayor_usd=?, stock_minimo=?, activo=?, propietario=? WHERE id=?""",
+            (d["codigo"], d["nombre"], imagen, d["categoria_id"], d["unidad"], d["mayor"],
+             minimo, activo, propietario_producto(d["codigo"]), pid))
         cambio = registrar_cambio_precio(db, pid, g.user["id"], p["precio_mayor_usd"], d["mayor"])
         db.commit()
         if request.files.get("imagen") and request.files["imagen"].filename and p["imagen"] and p["imagen"] != imagen:

@@ -106,6 +106,16 @@ def table_exists(db, table):
     ).fetchone())
 
 
+def columnas_compatibles_para_migracion(tabla, columnas_origen, columnas_destino):
+    if columnas_origen == columnas_destino:
+        return True
+    return (
+        tabla == "productos"
+        and columnas_origen < columnas_destino
+        and columnas_destino - columnas_origen == {"propietario"}
+    )
+
+
 CONFIG_POR_DEFECTO = {
     "empresa_nombre": "FTI Import",
     "empresa_rif": "",
@@ -115,6 +125,19 @@ CONFIG_POR_DEFECTO = {
     "dias_por_vencer": "3",
     "stock_alerta_defecto": "10",
 }
+
+PRODUCTOS_MARCELIS = (
+    "1103", "1104", "1105", "1106", "1107", "1108", "1109",
+    "1110", "1111", "1112", "1113", "1114", "1115", "1116",
+    "1117", "1118", "1119", "1120", "1121", "1122", "1123", "1124",
+    "1146", "1147", "1148", "1149", "1151",
+    "2059", "2060", "2061", "2062", "2063", "2064",
+    "2098", "2099", "2100", "2110",
+)
+
+
+def propietario_producto(codigo):
+    return "Marcelis" if str(codigo).strip() in PRODUCTOS_MARCELIS else "Francisco"
 
 
 def migrar_roles_y_colores(db):
@@ -133,6 +156,25 @@ def migrar_roles_y_colores(db):
     migrar_presupuestos(db)
     migrar_suscripciones_notificaciones(db)
     db.commit()
+
+
+def migrar_productos_socios(db, commit=True):
+    if not table_exists(db, "productos"):
+        return
+    columnas = table_columns(db, "productos")
+    if "propietario" not in columnas:
+        db.execute(
+            """ALTER TABLE productos ADD COLUMN propietario TEXT NOT NULL DEFAULT 'Francisco'
+               CHECK (propietario IN ('Francisco', 'Marcelis'))"""
+        )
+    marcadores = ",".join("?" for _ in PRODUCTOS_MARCELIS)
+    db.execute(
+        f"""UPDATE productos SET propietario =
+                CASE WHEN codigo IN ({marcadores}) THEN 'Marcelis' ELSE 'Francisco' END""",
+        PRODUCTOS_MARCELIS,
+    )
+    if commit:
+        db.commit()
 
 
 def migrar_suscripciones_notificaciones(db):
@@ -361,6 +403,7 @@ def init_db(demo=False):
         db.execute("ALTER TABLE categorias ADD COLUMN prefijo TEXT")
     migrar_roles_y_colores(db)
     migrar_solo_mayor(db)
+    migrar_productos_socios(db)
     db.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_categorias_prefijo ON categorias(prefijo) WHERE prefijo IS NOT NULL")
     db.execute("""CREATE TABLE IF NOT EXISTS archivos_historicos (
         id INTEGER PRIMARY KEY AUTOINCREMENT, titulo TEXT NOT NULL, tipo TEXT NOT NULL,

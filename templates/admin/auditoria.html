@@ -1,7 +1,14 @@
 {% extends 'base.html' %}
 {% block titulo %}Auditoría{% endblock %}
 {% block contenido %}
-<form class="filters card" method="get"><label>Desde<input type="date" name="desde" value="{{ desde }}"></label><label>Hasta<input type="date" name="hasta" value="{{ hasta }}"></label><button class="btn">Filtrar</button><a class="btn" href="{{ url_for('admin.historiales') }}">Archivos PDF</a></form>
+<form class="filters card" method="get">
+  <label>Desde<input type="date" name="desde" value="{{ desde }}"></label>
+  <label>Hasta<input type="date" name="hasta" value="{{ hasta }}"></label>
+  <button class="btn">Filtrar</button>
+  <a class="btn" href="{{ url_for('admin.auditoria', desde=desde, hasta=hasta, export='xlsx') }}">Descargar Excel</a>
+  <a class="btn" href="{{ url_for('admin.auditoria', desde=desde, hasta=hasta, export='pdf') }}">Descargar PDF</a>
+  <a class="btn" href="{{ url_for('admin.historiales') }}">Archivos PDF</a>
+</form>
 <section class="card">
   <div class="table-wrap"><table class="stack">
     <thead><tr><th>Fecha</th><th>Usuario</th><th>Acción</th><th>Detalle</th></tr></thead>

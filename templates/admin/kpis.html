@@ -48,6 +48,10 @@
     <button class="btn primary report-apply" type="submit">Ver KPI <span aria-hidden="true">→</span></button>
   </div>
   <p class="hint">Período: {{ desde }} al {{ hasta }}. Las ventas se cuentan por fecha de venta aprobada; los pagos, por fecha en que se recibieron.</p>
+  <div class="report-modes report-owner-modes" aria-label="Descargas de KPI">
+    <a class="btn" href="{{ url_for('admin.kpis', modo=modo, anio=anio, mes=mes, dia=dia, desde=desde, hasta=hasta, export='xlsx') }}">Descargar Excel</a>
+    <a class="btn" href="{{ url_for('admin.kpis', modo=modo, anio=anio, mes=mes, dia=dia, desde=desde, hasta=hasta, export='pdf') }}">Descargar PDF</a>
+  </div>
 </form>
 
 <section class="stats">

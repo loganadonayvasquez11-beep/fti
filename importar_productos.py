@@ -52,6 +52,7 @@ def _importar_productos(connection, postgres=False):
     base = os.path.dirname(os.path.abspath(__file__))
     with open(os.path.join(base, "productos_nuevos.json"), encoding="utf-8") as file:
         productos = json.load(file)
+    database.migrar_productos_socios(connection)
     ahora = datetime.now(timezone(timedelta(hours=-4))).strftime("%Y-%m-%d %H:%M:%S")
 
     categorias = {
@@ -75,11 +76,13 @@ def _importar_productos(connection, postgres=False):
                     continue
                 cursor = connection.execute(
                     """INSERT INTO productos (codigo, nombre, imagen, categoria_id, unidad, costo_usd,
-                                              precio_mayor_usd, stock, stock_minimo, vendidos, activo, creado)
-                       VALUES (?,?,?,?,?,0,?,?,?,0,1,?)""" + (" RETURNING id" if postgres else ""),
+                                              precio_mayor_usd, stock, stock_minimo, vendidos, activo,
+                                              propietario, creado)
+                       VALUES (?,?,?,?,?,0,?,?,?,0,1,?,?)""" + (" RETURNING id" if postgres else ""),
                     (producto["codigo"], producto["nombre"], producto["imagen"],
                      categorias[producto["categoria"]], producto["unidad"],
-                     producto["precio_mayor_usd"], STOCK_INICIAL, STOCK_MINIMO, ahora),
+                     producto["precio_mayor_usd"], STOCK_INICIAL, STOCK_MINIMO,
+                     database.propietario_producto(producto["codigo"]), ahora),
                 )
                 producto_id = cursor.fetchone()["id"] if postgres else cursor.lastrowid
                 connection.execute(

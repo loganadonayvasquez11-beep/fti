@@ -1,3 +1,6 @@
+import calendar
+from datetime import datetime, timedelta
+
 from flask import Blueprint, abort, g, redirect, render_template, request, url_for
 
 import pdf
@@ -7,6 +10,11 @@ from db import query
 from utils import aviso, hoy, login_required, roles_required, to_int
 
 bp = Blueprint("deudas", __name__)
+
+MESES = (
+    "enero", "febrero", "marzo", "abril", "mayo", "junio",
+    "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre",
+)
 
 
 def _progreso_pago(deuda):
@@ -26,6 +34,72 @@ def _deuda_o_404(deuda_id):
     if d is None or (g.user["rol"] == "vendedor" and d["vendedor_id"] != g.user["id"]):
         abort(404)
     return d
+
+
+@bp.route("/abonos")
+@roles_required("admin")
+def calendario():
+    mes = request.args.get("mes", hoy()[:7])
+    try:
+        fecha_mes = datetime.strptime(mes, "%Y-%m").date().replace(day=1)
+        if fecha_mes.strftime("%Y-%m") != mes:
+            raise ValueError
+    except ValueError:
+        abort(400, description="Selecciona un mes válido.")
+
+    dia = request.args.get("dia", "")
+    if dia:
+        try:
+            fecha_dia = datetime.strptime(dia, "%Y-%m-%d").date()
+            if fecha_dia.isoformat() != dia or fecha_dia.strftime("%Y-%m") != mes:
+                raise ValueError
+        except ValueError:
+            abort(400, description="Selecciona una fecha válida para el mes.")
+    else:
+        fecha_dia = None
+
+    fin_mes = (fecha_mes.replace(day=28) + timedelta(days=4)).replace(day=1)
+    abonos = query(
+        """SELECT a.id, a.fecha, a.monto_usd, a.metodo, a.referencia, a.anulado,
+                  d.id AS deuda_id, c.nombre AS cliente
+             FROM abonos a
+             JOIN deudas d ON d.id = a.deuda_id
+             JOIN clientes c ON c.id = d.cliente_id
+            WHERE substr(a.fecha, 1, 10) >= ? AND substr(a.fecha, 1, 10) < ?
+            ORDER BY a.fecha, a.id""",
+        (fecha_mes.isoformat(), fin_mes.isoformat()),
+    )
+    eventos_por_dia = {}
+    totales_por_dia = {}
+    total_mes = 0
+    for abono in abonos:
+        fecha_abono = abono["fecha"][:10]
+        eventos_por_dia.setdefault(fecha_abono, []).append(abono)
+        if not abono["anulado"]:
+            monto = float(abono["monto_usd"])
+            totales_por_dia[fecha_abono] = totales_por_dia.get(fecha_abono, 0) + monto
+            total_mes += monto
+
+    semanas = calendar.Calendar(firstweekday=0).monthdatescalendar(
+        fecha_mes.year, fecha_mes.month
+    )
+    anterior = (fecha_mes - timedelta(days=1)).strftime("%Y-%m")
+    siguiente = fin_mes.strftime("%Y-%m")
+    return render_template(
+        "deudas/calendario.html",
+        mes=mes,
+        mes_titulo=f"{MESES[fecha_mes.month - 1].title()} {fecha_mes.year}",
+        semanas=semanas,
+        anterior=anterior,
+        siguiente=siguiente,
+        abonos=abonos,
+        dia=dia,
+        fecha_dia=fecha_dia,
+        eventos_dia=eventos_por_dia.get(dia, []),
+        eventos_por_dia=eventos_por_dia,
+        totales_por_dia=totales_por_dia,
+        total_mes=total_mes,
+    )
 
 
 @bp.route("/deudas")
@@ -90,7 +164,9 @@ def abonar(deuda_id):
     try:
         abono_id = services.registrar_abono(
             deuda_id, f.get("monto"), "USD", f.get("metodo", "").strip(),
-            f.get("referencia", "").strip(), f.get("nota", "").strip(), g.user)
+            f.get("referencia", "").strip(), f.get("nota", "").strip(), g.user,
+            f.get("fecha", ""),
+        )
         aviso("Abono registrado.")
         return redirect(url_for("deudas.recibo_pdf", abono_id=abono_id))
     except ValueError as e:

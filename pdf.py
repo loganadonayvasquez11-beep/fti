@@ -442,7 +442,7 @@ def recibo_abono(abono_id, escala=100):
         el += [_p("*** ESTE ABONO FUE ANULADO ***", "empresa"), Spacer(1, 6)]
 
     filas = [
-        ["Fecha", fmt_fechahora(a["fecha"])],
+        ["Fecha", fmt_fecha(a["fecha"])],
         ["Cliente", f"{a['cliente']}  ({a['documento'] or 'sin documento'})"],
         ["Vendedor", a["vendedor"]],
         ["Concepto", f"{a['concepto']} (deuda #{a['deuda_id']})"],

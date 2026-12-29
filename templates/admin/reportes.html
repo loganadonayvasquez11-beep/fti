@@ -3,8 +3,8 @@
 {% block contenido %}
 <section class="report-intro card">
   <div>
-    <span class="report-eyebrow">RESUMEN DEL NEGOCIO</span>
-    <div class="report-annual-amount" aria-label="Total vendido en el año seleccionado">{{ resumen_anual.vendido|money }}</div>
+    <span class="report-eyebrow">REPORTE DE PRODUCTOS DE {{ socio|upper }}</span>
+    <div class="report-annual-amount" aria-label="Parte de {{ socio }} vendida en el año seleccionado">{{ resumen_anual.vendido|money }}</div>
   </div>
 </section>
 
@@ -18,6 +18,7 @@
     </div>
   </div>
   <input type="hidden" name="modo" id="report-mode-value" value="{{ modo }}">
+  <input type="hidden" name="socio" value="{{ socio }}">
   <div class="report-filter-fields">
     <label>Año
       <select name="anio" id="report-year">
@@ -43,22 +44,45 @@
     <button class="btn primary report-apply" type="submit">Ver reporte <span aria-hidden="true">→</span></button>
   </div>
 </form>
+<div class="report-modes report-owner-modes" aria-label="Descargas del reporte">
+  <a class="btn" href="{{ url_for('admin.reportes', modo=modo, anio=anio, mes=mes, dia=dia, desde=desde, hasta=hasta, socio=socio, export='xlsx') }}">Descargar Excel</a>
+  <a class="btn" href="{{ url_for('admin.reportes', modo=modo, anio=anio, mes=mes, dia=dia, desde=desde, hasta=hasta, socio=socio, export='pdf') }}">Descargar PDF</a>
+</div>
+
+<form class="report-owner-filter card" method="get" aria-label="Filtrar por propietario de productos">
+  <div><h2>Propietario de los productos</h2><p class="muted">Francisco tiene todos los productos no marcados como Marcelis.</p></div>
+  <input type="hidden" name="modo" value="{{ modo }}">
+  <input type="hidden" name="anio" value="{{ anio }}">
+  <input type="hidden" name="mes" value="{{ mes }}">
+  <input type="hidden" name="dia" value="{{ dia }}">
+  <input type="hidden" name="desde" value="{{ desde }}">
+  <input type="hidden" name="hasta" value="{{ hasta }}">
+  <div class="report-modes report-owner-modes" role="group" aria-label="Socio">
+    {% for propietario in socios %}
+      <button class="report-mode {{ 'selected' if socio == propietario }}" type="submit"
+              name="socio" value="{{ propietario }}" aria-pressed="{{ 'true' if socio == propietario else 'false' }}">
+        {{ propietario }}
+      </button>
+    {% endfor %}
+  </div>
+</form>
+<p class="hint report-owner-hint">En ventas mixtas, el monto vendido, los pagos y los saldos se reparten según el subtotal de los productos de cada socio. Las deudas manuales sin una venta vinculada no se atribuyen a productos.</p>
 
 <div class="stats report-stats">
   <article class="stat report-stat-sold">
-    <small>Vendido en el período</small>
+    <small>Parte de {{ socio }} vendida en el período</small>
     <b>{{ resumen.vendido|money }}</b>
-    <span>{{ resumen.aprobadas }} ventas aprobadas de {{ resumen.registradas }} registradas</span>
+    <span>{{ resumen.aprobadas }} ventas aprobadas de {{ resumen.registradas }} ventas con sus productos</span>
   </article>
   <article class="stat report-stat-paid">
-    <small>Pagos recibidos en el período</small>
+    <small>Pagos atribuidos a {{ socio }}</small>
     <b>{{ total_pagos|money }}</b>
     <span>{{ cantidad_pagos }} pagos válidos registrados</span>
   </article>
   <article class="stat">
-    <small>Saldo pendiente actual</small>
+    <small>Saldo pendiente atribuido a {{ socio }}</small>
     <b>{{ saldo_pendiente|money }}</b>
-    <span>De las deudas creadas dentro de este período</span>
+    <span>De ventas con productos de {{ socio }} creadas en este período</span>
   </article>
   <article class="stat">
     <small>Registros de ventas</small>
@@ -83,7 +107,7 @@
     <div class="report-bars" role="list" aria-label="Ventas y pagos por {{ 'mes' if granularidad == 'mes' else 'día' }}">
       {% for periodo in serie %}
         <a class="report-bar-item" role="listitem"
-           href="{{ url_for('admin.reportes', modo='mes', anio=periodo.anio, mes=periodo.mes) if granularidad == 'mes' else url_for('admin.reportes', modo='dia', anio=periodo.anio, mes=periodo.mes, dia=periodo.dia) }}"
+           href="{{ url_for('admin.reportes', modo='mes', anio=periodo.anio, mes=periodo.mes, socio=socio) if granularidad == 'mes' else url_for('admin.reportes', modo='dia', anio=periodo.anio, mes=periodo.mes, dia=periodo.dia, socio=socio) }}"
            title="{{ periodo.label }} · Vendido {{ periodo.vendido|money }} · Pagos {{ periodo.pago|money }}">
           <span class="report-bar-pair" aria-hidden="true">
             <i class="report-bar-sold" style="height:{{ periodo.ancho_vendido }}%"></i>
@@ -102,7 +126,7 @@
     <span class="badge info">{{ ventas|length }} registros</span>
   </div>
   <div class="table-wrap"><table class="stack compacta">
-    <thead><tr><th>Venta</th><th>Fecha</th><th>Cliente</th><th>Vendedor</th><th>Tipo</th><th>Estado</th><th class="r">Total vendido</th><th class="r">Saldo actual</th></tr></thead>
+    <thead><tr><th>Venta</th><th>Fecha</th><th>Cliente</th><th>Vendedor</th><th>Tipo</th><th>Estado</th><th class="r">Venta completa</th><th class="r">Parte de {{ socio }}</th><th class="r">Saldo de {{ socio }}</th></tr></thead>
     <tbody>{% for v in ventas %}
       <tr>
         <td data-label="Venta"><a href="{{ url_for('ventas.detalle', venta_id=v.id) }}">{{ v.numero or ('Venta #' ~ v.id) }}</a></td>
@@ -111,10 +135,11 @@
         <td data-label="Vendedor"><a href="{{ url_for('admin.vendedor_detalle', vid=v.vendedor_id) }}">{{ v.vendedor }}</a></td>
         <td data-label="Tipo">{{ 'Crédito' if v.tipo_pago == 'credito' else 'Contado' }}</td>
         <td data-label="Estado"><span class="badge {{ 'ok' if v.estado == 'aprobada' else ('warn' if v.estado == 'pendiente' else 'bad') }}">{{ v.estado|capitalize }}</span></td>
-        <td data-label="Total vendido" class="r">{{ v.total_usd|money }}</td>
-        <td data-label="Saldo actual" class="r">{{ v.saldo_pendiente|money if v.saldo_pendiente > 0 else '—' }}</td>
+        <td data-label="Venta completa" class="r">{{ v.total_usd|money }}</td>
+        <td data-label="Parte de {{ socio }}" class="r">{{ v.total_socio|money }}</td>
+        <td data-label="Saldo de {{ socio }}" class="r">{{ v.saldo_pendiente|money if v.saldo_pendiente > 0 else '—' }}</td>
       </tr>
-    {% else %}<tr><td colspan="8" class="muted">No hay ventas registradas en este período.</td></tr>{% endfor %}</tbody>
+    {% else %}<tr><td colspan="9" class="muted">No hay ventas con productos de {{ socio }} en este período.</td></tr>{% endfor %}</tbody>
   </table></div>
 </section>
 
@@ -124,7 +149,7 @@
     <span class="badge ok">{{ total_pagos|money }}</span>
   </div>
   <div class="table-wrap"><table class="stack compacta">
-    <thead><tr><th>Fecha del pago</th><th>Tipo</th><th>Referencia</th><th>Cliente</th><th>Vendedor</th><th>Registrado por</th><th>Método</th><th class="r">Monto</th><th>Estado</th></tr></thead>
+    <thead><tr><th>Fecha del pago</th><th>Tipo</th><th>Referencia</th><th>Cliente</th><th>Vendedor</th><th>Registrado por</th><th>Método</th><th class="r">Pago completo</th><th class="r">Parte de {{ socio }}</th><th>Estado</th></tr></thead>
     <tbody>{% for p in pagos %}
       <tr>
         <td data-label="Fecha del pago">{{ p.fecha|fechahora }}</td>
@@ -141,10 +166,11 @@
         <td data-label="Vendedor">{% if p.vendedor_id %}<a href="{{ url_for('admin.vendedor_detalle', vid=p.vendedor_id) }}">{{ p.vendedor }}</a>{% else %}—{% endif %}</td>
         <td data-label="Registrado por">{{ p.registrado_por or '—' }}</td>
         <td data-label="Método">{{ p.metodo or '—' }}</td>
-        <td data-label="Monto" class="r">{{ p.monto_usd|money }}</td>
+        <td data-label="Pago completo" class="r">{{ p.monto_completo_usd|money }}</td>
+        <td data-label="Parte de {{ socio }}" class="r">{{ p.monto_usd|money }}</td>
         <td data-label="Estado"><span class="badge {{ 'bad' if p.anulado else 'ok' }}">{{ 'Anulado' if p.anulado else 'Válido' }}</span></td>
       </tr>
-    {% else %}<tr><td colspan="9" class="muted">No hay pagos recibidos en este período.</td></tr>{% endfor %}</tbody>
+    {% else %}<tr><td colspan="10" class="muted">No hay pagos de ventas con productos de {{ socio }} en este período.</td></tr>{% endfor %}</tbody>
   </table></div>
 </section>
 
@@ -212,8 +238,8 @@
       <td data-label="Cliente"><a href="{{ url_for('clientes.detalle', cliente_id=d.cliente_id) }}">{{ d.cliente }}</a></td>
       <td data-label="Vendedor"><a href="{{ url_for('admin.vendedor_detalle', vid=d.vendedor_id) }}">{{ d.vendedor }}</a></td>
       <td data-label="Estado"><span class="badge {{ 'bad' if d.estado == 'anulada' else ('ok' if d.estado == 'pagada' else 'info') }}">{{ d.estado|capitalize }}</span></td>
-      <td data-label="Monto inicial" class="r">{{ d.monto_usd|money }}</td>
-      <td data-label="Saldo actual" class="r">{{ d.saldo_usd|money if d.saldo_usd > 0 else '—' }}</td>
+      <td data-label="Monto inicial de {{ socio }}" class="r">{{ d.monto_socio|money }}</td>
+      <td data-label="Saldo de {{ socio }}" class="r">{{ d.saldo_socio|money if d.saldo_socio > 0 else '—' }}</td>
     </tr>{% else %}<tr><td colspan="7" class="muted">No hay deudas creadas en este período.</td></tr>{% endfor %}</tbody>
   </table></div>
 </section>

@@ -939,11 +939,18 @@ def recalcular_deuda(db, deuda_id):
         db.execute("UPDATE deudas SET estado = ? WHERE id = ?", (nuevo, deuda_id))
 
 
-def registrar_abono(deuda_id, monto, moneda, metodo, referencia, nota, usuario):
+def registrar_abono(deuda_id, monto, moneda, metodo, referencia, nota, usuario, fecha=None):
     db = get_db()
     postgres = is_postgresql(db)
     if usuario["rol"] == "vendedor":
         raise ValueError("Los vendedores no tienen permiso para registrar abonos.")
+    fecha_pago = hoy() if not fecha else str(fecha).strip()
+    try:
+        fecha_pago = datetime.strptime(fecha_pago, "%Y-%m-%d").date().isoformat()
+    except ValueError:
+        raise ValueError("Selecciona una fecha válida para el abono.") from None
+    if fecha_pago > hoy():
+        raise ValueError("La fecha del abono no puede ser futura.")
     d = db.execute("SELECT * FROM v_deudas WHERE id = ?", (deuda_id,)).fetchone()
     if d is None:
         raise ValueError("Deuda no encontrada.")
@@ -965,11 +972,11 @@ def registrar_abono(deuda_id, monto, moneda, metodo, referencia, nota, usuario):
         cur = db.execute(
             """INSERT INTO abonos (deuda_id, fecha, monto, moneda, tasa, monto_usd, metodo, referencia,
                nota, registrado_por) VALUES (?,?,?,?,?,?,?,?,?,?)""" + (" RETURNING id" if postgres else ""),
-            (deuda_id, ahora(), round(monto, 2), moneda, tasa, monto_usd, metodo, referencia, nota, usuario["id"]),
+            (deuda_id, fecha_pago, round(monto, 2), moneda, tasa, monto_usd, metodo, referencia, nota, usuario["id"]),
         )
         abono_id = cur.fetchone()["id"] if postgres else cur.lastrowid
         recalcular_deuda(db, deuda_id)
-    audit("abono_registrado", f"deuda #{deuda_id} monto={monto:.2f} {moneda}")
+    audit("abono_registrado", f"deuda #{deuda_id} monto={monto:.2f} {moneda} fecha={fecha_pago}")
     return abono_id
 
 

@@ -1,0 +1,63 @@
+{% extends 'base.html' %}
+{% block titulo %}Calendario de abonos{% endblock %}
+{% block acciones %}<a class="btn" href="{{ url_for('deudas.lista') }}">Ver deudas</a>{% endblock %}
+{% block contenido %}
+<section class="stats">
+  <div class="stat"><span>Total abonado en {{ mes_titulo }}</span><b class="pos">$ {{ total_mes|num }}</b></div>
+  <div class="stat"><span>Abonos registrados</span><b>{{ abonos|length }}</b><small>Incluye los abonos anulados del mes</small></div>
+</section>
+
+<section class="card abonos-calendario">
+  <div class="calendario-cabecera">
+    <a class="btn sm" href="{{ url_for('deudas.calendario', mes=anterior) }}" aria-label="Mes anterior">‹</a>
+    <h2>{{ mes_titulo }}</h2>
+    <a class="btn sm" href="{{ url_for('deudas.calendario', mes=siguiente) }}" aria-label="Mes siguiente">›</a>
+  </div>
+  <div class="calendario-grid calendario-dias-semana" aria-hidden="true">
+    {% for nombre in ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'] %}<div>{{ nombre }}</div>{% endfor %}
+  </div>
+  <div class="calendario-grid calendario-mes">
+    {% for semana in semanas %}
+      {% for fecha in semana %}
+        {% set fecha_iso = fecha.isoformat() %}
+        {% set en_mes = fecha.strftime('%Y-%m') == mes %}
+        {% set cantidad = eventos_por_dia.get(fecha_iso, [])|length %}
+        {% set total_dia = totales_por_dia.get(fecha_iso, 0) %}
+        {% if en_mes %}
+        <a class="dia-calendario {{ 'seleccionado' if fecha_iso == dia }} {{ 'hoy' if fecha_iso == hoy }} {{ 'con-abonos' if cantidad }}"
+           href="{{ url_for('deudas.calendario', mes=mes, dia=fecha_iso) }}"
+           aria-label="{{ fecha.strftime('%d/%m/%Y') }}{% if cantidad %}, {{ cantidad }} abonos{% endif %}">
+          <span class="dia-numero">{{ fecha.day }}</span>
+          {% if cantidad %}<span class="dia-conteo">{{ cantidad }} {{ 'abono' if cantidad == 1 else 'abonos' }}</span>{% endif %}
+          {% if total_dia %}<span class="dia-total">$ {{ total_dia|num }}</span>{% endif %}
+        </a>
+        {% else %}
+        <div class="dia-calendario fuera-mes"><span class="dia-numero">{{ fecha.day }}</span></div>
+        {% endif %}
+      {% endfor %}
+    {% endfor %}
+  </div>
+</section>
+
+{% if fecha_dia %}
+<section class="card">
+  <h2>Abonos del {{ fecha_dia|fecha }}</h2>
+  {% if eventos_dia %}
+    <div class="abonos-dia">
+      {% for abono in eventos_dia %}
+      <article class="abono-dia {{ 'inactivo' if abono.anulado }}">
+        <div class="abono-dia-info">
+          <a href="{{ url_for('deudas.detalle', deuda_id=abono.deuda_id) }}"><b>{{ abono.cliente }}</b></a>
+          <small>{{ abono.metodo or 'Sin método' }}{% if abono.referencia %} · Ref. {{ abono.referencia }}{% endif %}</small>
+        </div>
+        <div class="abono-dia-monto">
+          <b>$ {{ abono.monto_usd|num }}</b>
+          {% if abono.anulado %}<span class="badge mute">Anulado</span>{% endif %}
+        </div>
+      </article>
+      {% endfor %}
+    </div>
+  {% else %}<p class="muted">No hay abonos registrados para esta fecha.</p>{% endif %}
+</section>
+{% endif %}
+{% endblock %}
