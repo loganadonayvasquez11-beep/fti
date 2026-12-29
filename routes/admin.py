@@ -213,6 +213,7 @@ MESES_REPORTE = (
     "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre",
 )
 SOCIOS_PRODUCTOS = ("Francisco", "Marcelis")
+VISTAS_REPORTE = ("General",) + SOCIOS_PRODUCTOS
 
 
 def _participacion_productos_socio_cte():
@@ -303,16 +304,26 @@ def _reportes_serie(desde, hasta, pagos, socio):
     fin = datetime.strptime(hasta, "%Y-%m-%d").date()
     por_mes = (fin - inicio).days > 45
     largo = 7 if por_mes else 10
-    ventas = query(
-        _participacion_productos_socio_cte()
-        + f"""SELECT substr(v.fecha,1,{largo}) AS periodo,
-                     COALESCE(SUM(v.total_usd * ps.proporcion),0) AS total
-                FROM ventas v JOIN participacion_socio ps ON ps.venta_id = v.id
-               WHERE v.estado='aprobada' AND ps.contiene=1
-                 AND substr(v.fecha,1,10) BETWEEN ? AND ?
-               GROUP BY substr(v.fecha,1,{largo})""",
-        (socio, socio, desde, hasta),
-    )
+    if socio is None:
+        ventas = query(
+            f"""SELECT substr(fecha,1,{largo}) AS periodo,
+                       COALESCE(SUM(total_usd),0) AS total
+                  FROM ventas
+                 WHERE estado='aprobada' AND substr(fecha,1,10) BETWEEN ? AND ?
+                 GROUP BY substr(fecha,1,{largo})""",
+            (desde, hasta),
+        )
+    else:
+        ventas = query(
+            _participacion_productos_socio_cte()
+            + f"""SELECT substr(v.fecha,1,{largo}) AS periodo,
+                         COALESCE(SUM(v.total_usd * ps.proporcion),0) AS total
+                    FROM ventas v JOIN participacion_socio ps ON ps.venta_id = v.id
+                   WHERE v.estado='aprobada' AND ps.contiene=1
+                     AND substr(v.fecha,1,10) BETWEEN ? AND ?
+                   GROUP BY substr(v.fecha,1,{largo})""",
+            (socio, socio, desde, hasta),
+        )
     ventas_por_periodo = {fila["periodo"]: float(fila["total"]) for fila in ventas}
     pagos_por_periodo = {}
     for pago in pagos:
@@ -366,35 +377,77 @@ def _seccion(titulo, columnas, filas):
 
 def _secciones_reporte(contexto, socio):
     resumen = contexto["resumen"]
+    general = socio == "General"
+    ventas = _seccion("Ventas", [
+        "Factura", "Fecha", "Cliente", "Vendedor", "Tipo", "Estado",
+        "Total factura USD",
+        "Saldo pendiente USD" if general else f"Saldo {socio} USD",
+    ], [[
+        v["numero"] or f"Venta #{v['id']}", v["fecha"], v["cliente"], v["vendedor"],
+        "Crédito" if v["tipo_pago"] == "credito" else "Contado", v["estado"],
+        float(v["total_usd"]), float(v["saldo_pendiente"]),
+    ] for v in contexto["ventas"]]) if general else _seccion("Ventas", [
+        "Factura", "Fecha", "Cliente", "Vendedor", "Tipo", "Estado",
+        "Total factura USD", f"Parte {socio} USD", f"Saldo {socio} USD",
+    ], [[
+        v["numero"] or f"Venta #{v['id']}", v["fecha"], v["cliente"], v["vendedor"],
+        "Crédito" if v["tipo_pago"] == "credito" else "Contado", v["estado"],
+        float(v["total_usd"]), float(v["total_socio"]), float(v["saldo_pendiente"]),
+    ] for v in contexto["ventas"]])
+
+    pagos = _seccion("Pagos", [
+        "Fecha", "Tipo", "Referencia", "Cliente", "Vendedor", "Registrado por",
+        "Método", "Monto USD", "Anulado",
+    ], [[
+        p["fecha"], p["tipo"], p["referencia"], p["cliente"], p["vendedor"],
+        p["registrado_por"], p["metodo"], float(p["monto_usd"]), bool(p["anulado"]),
+    ] for p in contexto["pagos"]]) if general else _seccion("Pagos", [
+        "Fecha del pago", "Tipo", "Referencia", "Cliente", "Vendedor",
+        "Registrado por", "Método", "Pago completo USD", f"Parte {socio} USD", "Anulado",
+    ], [[
+        p["fecha"], p["tipo"], p["referencia"], p["cliente"], p["vendedor"],
+        p["registrado_por"], p["metodo"], float(p["monto_completo_usd"]),
+        float(p["monto_usd"]), bool(p["anulado"]),
+    ] for p in contexto["pagos"]])
+
+    deudas = _seccion("Deudas", [
+        "Fecha", "Deuda/venta", "Cliente", "Vendedor", "Estado",
+        "Monto inicial USD", "Saldo actual USD",
+    ], [[
+        d["fecha"], d["concepto"], d["cliente"], d["vendedor"], d["estado"],
+        float(d["monto_socio"]), float(d["saldo_socio"]),
+    ] for d in contexto["deudas"]]) if general else _seccion("Deudas vinculadas a ventas", [
+        "Fecha", "Factura/deuda", "Cliente", "Vendedor", "Estado",
+        f"Monto atribuido {socio} USD", f"Saldo atribuido {socio} USD",
+    ], [[
+        d["fecha"], d["concepto"], d["cliente"], d["vendedor"], d["estado"],
+        float(d["monto_socio"]), float(d["saldo_socio"]),
+    ] for d in contexto["deudas"]])
+
     return [
         _seccion("Resumen", ["Indicador", "Valor"], [
-            ["Socio", socio],
+            ["Vista", "Venta general" if general else socio],
             ["Ventas aprobadas", resumen["aprobadas"]],
             ["Ventas registradas", resumen["registradas"]],
-            ["Monto vendido atribuido (USD)", float(resumen["vendido"] or 0)],
-            ["Pagos atribuidos (USD)", contexto["total_pagos"]],
-            ["Saldo pendiente atribuido (USD)", contexto["saldo_pendiente"]],
+            ["Monto vendido (USD)" if general else "Monto vendido atribuido (USD)",
+             float(resumen["vendido"] or 0)],
+            ["Pagos recibidos (USD)" if general else "Pagos atribuidos (USD)",
+             contexto["total_pagos"]],
+            ["Saldo pendiente (USD)" if general else "Saldo pendiente atribuido (USD)",
+             contexto["saldo_pendiente"]],
         ]),
-        _seccion("Ventas", [
-            "Factura", "Fecha", "Cliente", "Vendedor", "Tipo", "Estado",
-            "Total factura USD", f"Parte {socio} USD", f"Saldo {socio} USD",
+        ventas,
+        pagos,
+        _seccion("Ventas por vendedor", [
+            "Vendedor", "Facturas",
+            "Total USD" if general else f"Total atribuido {socio} USD",
         ], [[
-            v["numero"] or f"Venta #{v['id']}", v["fecha"], v["cliente"], v["vendedor"],
-            "Crédito" if v["tipo_pago"] == "credito" else "Contado", v["estado"],
-            float(v["total_usd"]), float(v["total_socio"]), float(v["saldo_pendiente"]),
-        ] for v in contexto["ventas"]]),
-        _seccion("Pagos", [
-            "Fecha del pago", "Tipo", "Referencia", "Cliente", "Vendedor",
-            "Registrado por", "Método", "Pago completo USD", f"Parte {socio} USD", "Anulado",
-        ], [[
-            p["fecha"], p["tipo"], p["referencia"], p["cliente"], p["vendedor"],
-            p["registrado_por"], p["metodo"], float(p["monto_completo_usd"]),
-            float(p["monto_usd"]), bool(p["anulado"]),
-        ] for p in contexto["pagos"]]),
-        _seccion("Ventas por vendedor", ["Vendedor", "Facturas", f"Total atribuido {socio} USD"], [[
             v["nombre"], int(v["n"]), float(v["total"]),
         ] for v in contexto["por_vendedor"]]),
-        _seccion("Ventas por cliente", ["Cliente", "Facturas", f"Total atribuido {socio} USD"], [[
+        _seccion("Ventas por cliente", [
+            "Cliente", "Facturas",
+            "Total USD" if general else f"Total atribuido {socio} USD",
+        ], [[
             c["nombre"], int(c["n"]), float(c["total"]),
         ] for c in contexto["por_cliente"]]),
         _seccion("Productos vendidos", ["Código", "Producto", "Cantidad"], [[
@@ -408,15 +461,11 @@ def _secciones_reporte(contexto, socio):
             m["codigo"], m["producto"], float(m["precio_lista"]), float(m["precio_unit"]),
             m["moneda"],
         ] for m in contexto["modificadas"]]),
-        _seccion("Deudas vinculadas a ventas", [
-            "Fecha", "Factura/deuda", "Cliente", "Vendedor", "Estado",
-            f"Monto atribuido {socio} USD", f"Saldo atribuido {socio} USD",
-        ], [[
-            d["fecha"], d["concepto"], d["cliente"], d["vendedor"], d["estado"],
-            float(d["monto_socio"]), float(d["saldo_socio"]),
-        ] for d in contexto["deudas"]]),
+        deudas,
         _seccion("Actividad por período", [
-            "Período", f"Vendido {socio} USD", f"Pagos {socio} USD",
+            "Período",
+            "Vendido USD" if general else f"Vendido {socio} USD",
+            "Pagos USD" if general else f"Pagos {socio} USD",
         ], [[
             p["clave"], float(p["vendido"]), float(p["pago"]),
         ] for p in contexto["serie"]]),
@@ -548,14 +597,147 @@ def _facturas_pagadas(desde, hasta, vendedor_id=None):
     )
 
 
+def _reporte_general(desde, hasta, desde_anio, hasta_anio):
+    consulta_resumen = (
+        """SELECT COUNT(*) AS registradas,
+                  COALESCE(SUM(CASE WHEN estado='aprobada' THEN 1 ELSE 0 END),0) AS aprobadas,
+                  COALESCE(SUM(CASE WHEN estado='aprobada' THEN total_usd ELSE 0 END),0) AS vendido
+             FROM ventas WHERE substr(fecha,1,10) BETWEEN ? AND ?"""
+    )
+    resumen = query(consulta_resumen, (desde, hasta), one=True)
+    resumen_anual = query(consulta_resumen, (desde_anio, hasta_anio), one=True)
+    pagos = list(reversed(_historial_cobros(desde, hasta)))
+    pagos_validos = [pago for pago in pagos if not pago["anulado"]]
+    total_pagos = sum(float(pago["monto_usd"]) for pago in pagos_validos)
+    saldo_pendiente = query(
+        """SELECT COALESCE(SUM(CASE WHEN estado='activa' AND saldo_usd > 0
+                                    THEN saldo_usd ELSE 0 END),0) AS total
+             FROM v_deudas WHERE substr(fecha,1,10) BETWEEN ? AND ?""",
+        (desde, hasta), one=True,
+    )
+    por_vendedor = query(
+        """SELECT u.id, u.nombre, COUNT(v.id) AS n,
+                  COALESCE(SUM(v.total_usd),0) AS total
+             FROM usuarios u
+             LEFT JOIN ventas v ON v.vendedor_id=u.id AND v.estado='aprobada'
+              AND substr(v.fecha,1,10) BETWEEN ? AND ?
+            WHERE u.rol='vendedor' GROUP BY u.id
+            ORDER BY total DESC, u.nombre""",
+        (desde, hasta),
+    )
+    por_cliente = query(
+        """SELECT c.id, c.nombre, COUNT(v.id) AS n,
+                  COALESCE(SUM(v.total_usd),0) AS total
+             FROM clientes c
+             JOIN ventas v ON v.cliente_id=c.id AND v.estado='aprobada'
+              AND substr(v.fecha,1,10) BETWEEN ? AND ?
+            GROUP BY c.id ORDER BY total DESC, c.nombre""",
+        (desde, hasta),
+    )
+    productos = query(
+        """SELECT p.codigo, p.nombre, SUM(d.cantidad) AS cant
+             FROM venta_detalles d
+             JOIN ventas v ON v.id=d.venta_id
+             JOIN productos p ON p.id=d.producto_id
+            WHERE v.estado='aprobada' AND substr(v.fecha,1,10) BETWEEN ? AND ?
+            GROUP BY p.id ORDER BY cant DESC, p.nombre""",
+        (desde, hasta),
+    )
+    modificadas = query(
+        """SELECT v.id, v.numero, v.fecha, v.vendedor_id, u.nombre AS vendedor,
+                  v.cliente_id, c.nombre AS cliente, p.codigo, p.nombre AS producto,
+                  v.moneda, d.precio_lista, d.precio_unit
+             FROM venta_detalles d
+             JOIN ventas v ON v.id=d.venta_id
+             JOIN clientes c ON c.id=v.cliente_id
+             JOIN usuarios u ON u.id=v.vendedor_id
+             JOIN productos p ON p.id=d.producto_id
+            WHERE d.modificado=1 AND v.estado IN ('pendiente','aprobada')
+              AND substr(v.fecha,1,10) BETWEEN ? AND ?
+            ORDER BY v.fecha DESC, v.id DESC, d.id""",
+        (desde, hasta),
+    )
+    ventas = query(
+        """SELECT v.id, v.numero, v.fecha, v.estado, v.tipo_pago, v.total_usd,
+                  v.total_usd AS total_socio, v.cliente_id, c.nombre AS cliente,
+                  v.vendedor_id, u.nombre AS vendedor,
+                  COALESCE(saldo.saldo,0) AS saldo_pendiente
+             FROM ventas v
+             JOIN clientes c ON c.id=v.cliente_id
+             JOIN usuarios u ON u.id=v.vendedor_id
+             LEFT JOIN (
+                 SELECT venta_id, SUM(CASE WHEN estado='activa' AND saldo_usd > 0
+                                           THEN saldo_usd ELSE 0 END) AS saldo
+                   FROM v_deudas WHERE venta_id IS NOT NULL GROUP BY venta_id
+             ) saldo ON saldo.venta_id=v.id
+            WHERE substr(v.fecha,1,10) BETWEEN ? AND ?
+            ORDER BY v.fecha DESC, v.id DESC""",
+        (desde, hasta),
+    )
+    deudas = query(
+        """SELECT d.id, d.venta_id, d.fecha, d.concepto, d.estado,
+                  d.monto_usd AS monto_socio, d.saldo_usd AS saldo_socio,
+                  d.cliente_id, d.cliente_nombre AS cliente,
+                  d.vendedor_id, d.vendedor_nombre AS vendedor
+             FROM v_deudas d
+            WHERE substr(d.fecha,1,10) BETWEEN ? AND ?
+            ORDER BY d.fecha DESC, d.id DESC""",
+        (desde, hasta),
+    )
+    serie, granularidad = _reportes_serie(desde, hasta, pagos, None)
+    return {
+        "resumen": resumen,
+        "resumen_anual": resumen_anual,
+        "pagos": pagos,
+        "pagos_validos": pagos_validos,
+        "total_pagos": total_pagos,
+        "saldo_pendiente": float(saldo_pendiente["total"]),
+        "por_vendedor": por_vendedor,
+        "por_cliente": por_cliente,
+        "productos": productos,
+        "modificadas": modificadas,
+        "ventas": ventas,
+        "deudas": deudas,
+        "serie": serie,
+        "granularidad": granularidad,
+    }
+
+
+def _responder_reporte(contexto, socio, modo, desde, hasta):
+    exportar = request.args.get("export")
+    if exportar:
+        if exportar not in ("xlsx", "pdf"):
+            abort(400, "El formato de exportación no es válido.")
+        vista = "general" if socio == "General" else socio.lower()
+        return responder_exportacion(
+            exportar, f"reporte_{vista}_{desde}_{hasta}",
+            "Reporte de ventas - Venta general" if socio == "General"
+            else f"Reporte de ventas - {socio}",
+            _periodo_texto(modo, desde, hasta),
+            _secciones_reporte(contexto, socio),
+        )
+    return render_template("admin/reportes.html", **contexto)
+
+
 @bp.route("/reportes")
 @roles_required("admin")
 def reportes():
     modo, anio, mes, dia, fecha_desde, fecha_hasta = _reportes_periodo()
     desde, hasta = fecha_desde.isoformat(), fecha_hasta.isoformat()
-    socio = request.args.get("socio", "Francisco")
-    if socio not in SOCIOS_PRODUCTOS:
-        abort(400, "El propietario seleccionado no es válido.")
+    socio = request.args.get("socio", "General")
+    if socio not in VISTAS_REPORTE:
+        abort(400, "La vista de reporte seleccionada no es válida.")
+
+    if socio == "General":
+        contexto = _reporte_general(
+            desde, hasta, f"{anio}-01-01", f"{anio}-12-31"
+        )
+        contexto.update(
+            modo=modo, anio=anio, mes=mes, dia=dia, desde=desde, hasta=hasta,
+            socio=socio, socios=VISTAS_REPORTE, anios=_reportes_anios(),
+            meses=MESES_REPORTE, cantidad_pagos=len(contexto["pagos_validos"]),
+        )
+        return _responder_reporte(contexto, socio, modo, desde, hasta)
 
     inicio_anio, fin_anio = f"{anio}-01-01", f"{anio}-12-31"
     consulta_resumen = _participacion_productos_socio_cte() + (
@@ -650,7 +832,7 @@ def reportes():
     serie, granularidad = _reportes_serie(desde, hasta, pagos, socio)
     contexto = dict(
         modo=modo, anio=anio, mes=mes, dia=dia, desde=desde, hasta=hasta, socio=socio,
-        socios=SOCIOS_PRODUCTOS,
+        socios=VISTAS_REPORTE,
         anios=_reportes_anios(), meses=MESES_REPORTE,
         resumen=resumen, total_pagos=total_pagos, cantidad_pagos=len(pagos_validos),
         resumen_anual=resumen_anual,
@@ -659,16 +841,7 @@ def reportes():
         por_cliente=por_cliente, productos=productos, modificadas=modificadas,
         serie=serie, granularidad=granularidad,
     )
-    exportar = request.args.get("export")
-    if exportar:
-        if exportar not in ("xlsx", "pdf"):
-            abort(400, "El formato de exportación no es válido.")
-        return responder_exportacion(
-            exportar, f"reporte_{socio.lower()}_{desde}_{hasta}",
-            f"Reporte de ventas - {socio}", _periodo_texto(modo, desde, hasta),
-            _secciones_reporte(contexto, socio),
-        )
-    return render_template("admin/reportes.html", **contexto)
+    return _responder_reporte(contexto, socio, modo, desde, hasta)
 
 
 @bp.route("/facturas-pagadas")

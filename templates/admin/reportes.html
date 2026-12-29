@@ -1,10 +1,11 @@
 {% extends 'base.html' %}
 {% block titulo %}Panel de reportes{% endblock %}
 {% block contenido %}
+{% set es_general = socio == 'General' %}
 <section class="report-intro card">
   <div>
-    <span class="report-eyebrow">REPORTE DE PRODUCTOS DE {{ socio|upper }}</span>
-    <div class="report-annual-amount" aria-label="Parte de {{ socio }} vendida en el año seleccionado">{{ resumen_anual.vendido|money }}</div>
+    <span class="report-eyebrow">{{ 'REPORTE GENERAL DE VENTAS' if es_general else ('REPORTE DE PRODUCTOS DE ' ~ socio|upper) }}</span>
+    <div class="report-annual-amount" aria-label="{{ 'Total vendido en el año seleccionado' if es_general else 'Parte de ' ~ socio ~ ' vendida en el año seleccionado' }}">{{ resumen_anual.vendido|money }}</div>
   </div>
 </section>
 
@@ -61,28 +62,32 @@
     {% for propietario in socios %}
       <button class="report-mode {{ 'selected' if socio == propietario }}" type="submit"
               name="socio" value="{{ propietario }}" aria-pressed="{{ 'true' if socio == propietario else 'false' }}">
-        {{ propietario }}
+        {{ 'Venta general' if propietario == 'General' else propietario }}
       </button>
     {% endfor %}
   </div>
 </form>
-<p class="hint report-owner-hint">En ventas mixtas, el monto vendido, los pagos y los saldos se reparten según el subtotal de los productos de cada socio. Las deudas manuales sin una venta vinculada no se atribuyen a productos.</p>
+{% if es_general %}
+  <p class="hint report-owner-hint">Venta general muestra los montos completos de todos los productos y socios, e incluye también las deudas manuales.</p>
+{% else %}
+  <p class="hint report-owner-hint">En ventas mixtas, el monto vendido, los pagos y los saldos se reparten según el subtotal de los productos de cada socio. Las deudas manuales sin una venta vinculada no se atribuyen a productos.</p>
+{% endif %}
 
 <div class="stats report-stats">
   <article class="stat report-stat-sold">
-    <small>Parte de {{ socio }} vendida en el período</small>
+    <small>{{ 'Total vendido en el período' if es_general else 'Parte de ' ~ socio ~ ' vendida en el período' }}</small>
     <b>{{ resumen.vendido|money }}</b>
     <span>{{ resumen.aprobadas }} ventas aprobadas de {{ resumen.registradas }} ventas con sus productos</span>
   </article>
   <article class="stat report-stat-paid">
-    <small>Pagos atribuidos a {{ socio }}</small>
+    <small>{{ 'Pagos recibidos' if es_general else 'Pagos atribuidos a ' ~ socio }}</small>
     <b>{{ total_pagos|money }}</b>
     <span>{{ cantidad_pagos }} pagos válidos registrados</span>
   </article>
   <article class="stat">
-    <small>Saldo pendiente atribuido a {{ socio }}</small>
+    <small>{{ 'Saldo pendiente' if es_general else 'Saldo pendiente atribuido a ' ~ socio }}</small>
     <b>{{ saldo_pendiente|money }}</b>
-    <span>De ventas con productos de {{ socio }} creadas en este período</span>
+    <span>{{ 'De deudas creadas en este período' if es_general else 'De ventas con productos de ' ~ socio ~ ' creadas en este período' }}</span>
   </article>
   <article class="stat">
     <small>Registros de ventas</small>
@@ -126,7 +131,7 @@
     <span class="badge info">{{ ventas|length }} registros</span>
   </div>
   <div class="table-wrap"><table class="stack compacta">
-    <thead><tr><th>Venta</th><th>Fecha</th><th>Cliente</th><th>Vendedor</th><th>Tipo</th><th>Estado</th><th class="r">Venta completa</th><th class="r">Parte de {{ socio }}</th><th class="r">Saldo de {{ socio }}</th></tr></thead>
+    <thead><tr><th>Venta</th><th>Fecha</th><th>Cliente</th><th>Vendedor</th><th>Tipo</th><th>Estado</th><th class="r">Venta completa</th>{% if not es_general %}<th class="r">Parte de {{ socio }}</th>{% endif %}<th class="r">{{ 'Saldo pendiente' if es_general else 'Saldo de ' ~ socio }}</th></tr></thead>
     <tbody>{% for v in ventas %}
       <tr>
         <td data-label="Venta"><a href="{{ url_for('ventas.detalle', venta_id=v.id) }}">{{ v.numero or ('Venta #' ~ v.id) }}</a></td>
@@ -136,10 +141,10 @@
         <td data-label="Tipo">{{ 'Crédito' if v.tipo_pago == 'credito' else 'Contado' }}</td>
         <td data-label="Estado"><span class="badge {{ 'ok' if v.estado == 'aprobada' else ('warn' if v.estado == 'pendiente' else 'bad') }}">{{ v.estado|capitalize }}</span></td>
         <td data-label="Venta completa" class="r">{{ v.total_usd|money }}</td>
-        <td data-label="Parte de {{ socio }}" class="r">{{ v.total_socio|money }}</td>
-        <td data-label="Saldo de {{ socio }}" class="r">{{ v.saldo_pendiente|money if v.saldo_pendiente > 0 else '—' }}</td>
+        {% if not es_general %}<td data-label="Parte de {{ socio }}" class="r">{{ v.total_socio|money }}</td>{% endif %}
+        <td data-label="{{ 'Saldo pendiente' if es_general else 'Saldo de ' ~ socio }}" class="r">{{ v.saldo_pendiente|money if v.saldo_pendiente > 0 else '—' }}</td>
       </tr>
-    {% else %}<tr><td colspan="9" class="muted">No hay ventas con productos de {{ socio }} en este período.</td></tr>{% endfor %}</tbody>
+    {% else %}<tr><td colspan="{{ 8 if es_general else 9 }}" class="muted">{{ 'No hay ventas en este período.' if es_general else 'No hay ventas con productos de ' ~ socio ~ ' en este período.' }}</td></tr>{% endfor %}</tbody>
   </table></div>
 </section>
 
@@ -149,7 +154,7 @@
     <span class="badge ok">{{ total_pagos|money }}</span>
   </div>
   <div class="table-wrap"><table class="stack compacta">
-    <thead><tr><th>Fecha del pago</th><th>Tipo</th><th>Referencia</th><th>Cliente</th><th>Vendedor</th><th>Registrado por</th><th>Método</th><th class="r">Pago completo</th><th class="r">Parte de {{ socio }}</th><th>Estado</th></tr></thead>
+    <thead><tr><th>Fecha del pago</th><th>Tipo</th><th>Referencia</th><th>Cliente</th><th>Vendedor</th><th>Registrado por</th><th>Método</th><th class="r">{{ 'Monto' if es_general else 'Pago completo' }}</th>{% if not es_general %}<th class="r">Parte de {{ socio }}</th>{% endif %}<th>Estado</th></tr></thead>
     <tbody>{% for p in pagos %}
       <tr>
         <td data-label="Fecha del pago">{{ p.fecha|fechahora }}</td>
@@ -166,11 +171,11 @@
         <td data-label="Vendedor">{% if p.vendedor_id %}<a href="{{ url_for('admin.vendedor_detalle', vid=p.vendedor_id) }}">{{ p.vendedor }}</a>{% else %}—{% endif %}</td>
         <td data-label="Registrado por">{{ p.registrado_por or '—' }}</td>
         <td data-label="Método">{{ p.metodo or '—' }}</td>
-        <td data-label="Pago completo" class="r">{{ p.monto_completo_usd|money }}</td>
-        <td data-label="Parte de {{ socio }}" class="r">{{ p.monto_usd|money }}</td>
+        <td data-label="{{ 'Monto' if es_general else 'Pago completo' }}" class="r">{{ (p.monto_usd if es_general else p.monto_completo_usd)|money }}</td>
+        {% if not es_general %}<td data-label="Parte de {{ socio }}" class="r">{{ p.monto_usd|money }}</td>{% endif %}
         <td data-label="Estado"><span class="badge {{ 'bad' if p.anulado else 'ok' }}">{{ 'Anulado' if p.anulado else 'Válido' }}</span></td>
       </tr>
-    {% else %}<tr><td colspan="10" class="muted">No hay pagos de ventas con productos de {{ socio }} en este período.</td></tr>{% endfor %}</tbody>
+    {% else %}<tr><td colspan="{{ 9 if es_general else 10 }}" class="muted">{{ 'No hay pagos en este período.' if es_general else 'No hay pagos de ventas con productos de ' ~ socio ~ ' en este período.' }}</td></tr>{% endfor %}</tbody>
   </table></div>
 </section>
 
@@ -231,15 +236,15 @@
 <section class="card" id="deudas">
   <div class="report-section-heading"><div><h2>Deudas creadas en el período</h2><p class="muted">El saldo pendiente refleja el estado actual. Las deudas anuladas se conservan para consulta.</p></div></div>
   <div class="table-wrap"><table class="stack compacta">
-    <thead><tr><th>Fecha</th><th>Deuda / venta</th><th>Cliente</th><th>Vendedor</th><th>Estado</th><th class="r">Monto inicial</th><th class="r">Saldo actual</th></tr></thead>
+    <thead><tr><th>Fecha</th><th>Deuda / venta</th><th>Cliente</th><th>Vendedor</th><th>Estado</th><th class="r">{{ 'Monto inicial' if es_general else 'Monto inicial de ' ~ socio }}</th><th class="r">{{ 'Saldo actual' if es_general else 'Saldo de ' ~ socio }}</th></tr></thead>
     <tbody>{% for d in deudas %}<tr>
       <td data-label="Fecha">{{ d.fecha|fecha }}</td>
       <td data-label="Deuda / venta"><a href="{{ url_for('deudas.detalle', deuda_id=d.id) }}">{{ d.concepto or ('Deuda #' ~ d.id) }}</a>{% if d.venta_id %}<br><small><a href="{{ url_for('ventas.detalle', venta_id=d.venta_id) }}">Ver venta</a></small>{% endif %}</td>
       <td data-label="Cliente"><a href="{{ url_for('clientes.detalle', cliente_id=d.cliente_id) }}">{{ d.cliente }}</a></td>
       <td data-label="Vendedor"><a href="{{ url_for('admin.vendedor_detalle', vid=d.vendedor_id) }}">{{ d.vendedor }}</a></td>
       <td data-label="Estado"><span class="badge {{ 'bad' if d.estado == 'anulada' else ('ok' if d.estado == 'pagada' else 'info') }}">{{ d.estado|capitalize }}</span></td>
-      <td data-label="Monto inicial de {{ socio }}" class="r">{{ d.monto_socio|money }}</td>
-      <td data-label="Saldo de {{ socio }}" class="r">{{ d.saldo_socio|money if d.saldo_socio > 0 else '—' }}</td>
+      <td data-label="{{ 'Monto inicial' if es_general else 'Monto inicial de ' ~ socio }}" class="r">{{ d.monto_socio|money }}</td>
+      <td data-label="{{ 'Saldo actual' if es_general else 'Saldo de ' ~ socio }}" class="r">{{ d.saldo_socio|money if d.saldo_socio > 0 else '—' }}</td>
     </tr>{% else %}<tr><td colspan="7" class="muted">No hay deudas creadas en este período.</td></tr>{% endfor %}</tbody>
   </table></div>
 </section>
