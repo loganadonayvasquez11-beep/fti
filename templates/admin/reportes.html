@@ -46,8 +46,37 @@
   </div>
 </form>
 <div class="report-modes report-owner-modes" aria-label="Descargas del reporte">
-  <a class="btn" href="{{ url_for('admin.reportes', modo=modo, anio=anio, mes=mes, dia=dia, desde=desde, hasta=hasta, socio=socio, export='xlsx') }}">Descargar Excel</a>
-  <a class="btn" href="{{ url_for('admin.reportes', modo=modo, anio=anio, mes=mes, dia=dia, desde=desde, hasta=hasta, socio=socio, export='pdf') }}">Descargar PDF</a>
+  <a class="btn" href="{{ url_for('admin.reportes', modo=modo, anio=anio, mes=mes, dia=dia, desde=desde, hasta=hasta, socio=socio, export='xlsx') }}"
+     data-reporte-compartir data-nombre-archivo="reporte_{{ socio|lower }}_{{ desde }}_{{ hasta }}.xlsx"
+     data-tipo-archivo="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">Descargar Excel</a>
+  <a class="btn" href="{{ url_for('admin.reportes', modo=modo, anio=anio, mes=mes, dia=dia, desde=desde, hasta=hasta, socio=socio, export='pdf') }}"
+     data-reporte-compartir data-nombre-archivo="reporte_{{ socio|lower }}_{{ desde }}_{{ hasta }}.pdf"
+     data-tipo-archivo="application/pdf">Descargar PDF</a>
+</div>
+<p class="hint" id="reporte-compartir-estado" role="status" aria-live="polite">
+  Al descargar, podrás compartir el archivo desde WhatsApp si tu navegador lo permite.
+</p>
+<div class="stats report-stats report-price-stats" aria-label="Comparación de precios de productos vendidos">
+  <article class="stat">
+    <small>Al mayor original · productos modificados</small>
+    <b>{{ comparacion_precios.modificadas.original|money }}</b>
+    <span>{{ comparacion_precios.modificadas.lineas }} líneas en {{ comparacion_precios.modificadas.ventas }} ventas</span>
+  </article>
+  <article class="stat report-stat-sold">
+    <small>Total aplicado · productos modificados</small>
+    <b>{{ comparacion_precios.modificadas.aplicado|money }}</b>
+    <span>{{ comparacion_precios.modificadas.unidades|qty }} unidades</span>
+  </article>
+  <article class="stat report-stat-paid">
+    <small>Diferencia frente al precio original</small>
+    <b>{{ comparacion_precios.modificadas.diferencia|money }}</b>
+    <span>Solo líneas con precio modificado</span>
+  </article>
+  <article class="stat">
+    <small>Total · productos sin modificar</small>
+    <b>{{ comparacion_precios.sin_modificar.aplicado|money }}</b>
+    <span>{{ comparacion_precios.sin_modificar.lineas }} líneas en {{ comparacion_precios.sin_modificar.ventas }} ventas</span>
+  </article>
 </div>
 
 <form class="report-owner-filter card" method="get" aria-label="Filtrar por propietario de productos">
@@ -216,20 +245,25 @@
 
 <section class="card" id="precios">
   <div class="report-section-heading">
-    <div><h2>Precios ajustados en ventas</h2><p class="muted">Líneas pendientes o aprobadas donde el vendedor modificó el precio base.</p></div>
-    <span class="badge info">{{ modificadas|length }} líneas</span>
+    <div><h2>Precios al mayor por venta</h2><p class="muted">Compara el precio original con el aplicado e identifica las líneas modificadas y las que conservaron su precio. Los totales son por productos, antes de descuentos e impuestos.</p></div>
+    <span class="badge info">{{ comparacion_precios.modificadas.lineas }} líneas modificadas</span>
   </div>
   <div class="table-wrap"><table class="stack compacta">
-    <thead><tr><th>Venta</th><th>Fecha</th><th>Cliente</th><th>Vendedor</th><th>Producto</th><th class="r">Precio base</th><th class="r">Precio aplicado</th></tr></thead>
-    <tbody>{% for m in modificadas %}<tr>
+    <thead><tr><th>Venta</th><th>Fecha</th><th>Cliente</th><th>Vendedor</th><th>Producto</th><th>Precio</th><th class="r">Cantidad</th><th class="r">Al mayor original</th><th class="r">Precio aplicado</th><th class="r">Total original</th><th class="r">Total aplicado</th><th class="r">Diferencia</th></tr></thead>
+    <tbody>{% for m in precios_detalle %}<tr>
       <td data-label="Venta"><a href="{{ url_for('ventas.detalle', venta_id=m.id) }}">{{ m.numero or ('Venta #' ~ m.id) }}</a></td>
       <td data-label="Fecha">{{ m.fecha|fecha }}</td>
       <td data-label="Cliente"><a href="{{ url_for('clientes.detalle', cliente_id=m.cliente_id) }}">{{ m.cliente }}</a></td>
       <td data-label="Vendedor"><a href="{{ url_for('admin.vendedor_detalle', vid=m.vendedor_id) }}">{{ m.vendedor }}</a></td>
       <td data-label="Producto"><a href="{{ url_for('catalogo.productos', q=m.codigo) }}">{{ m.codigo }} · {{ m.producto }}</a></td>
-      <td data-label="Precio base" class="r">{{ m.precio_lista|money(m.moneda) }}</td>
+      <td data-label="Precio"><span class="badge {{ 'warn' if m.modificado else 'ok' }}">{{ 'Modificado' if m.modificado else 'Sin modificar' }}</span></td>
+      <td data-label="Cantidad" class="r">{{ m.cantidad|qty }}</td>
+      <td data-label="Al mayor original" class="r">{{ m.precio_lista|money(m.moneda) }}</td>
       <td data-label="Precio aplicado" class="r">{{ m.precio_unit|money(m.moneda) }}</td>
-    </tr>{% else %}<tr><td colspan="7" class="muted">No hay precios ajustados en este período.</td></tr>{% endfor %}</tbody>
+      <td data-label="Total original" class="r">{{ m.total_original|money(m.moneda) }}</td>
+      <td data-label="Total aplicado" class="r">{{ m.total_aplicado|money(m.moneda) }}</td>
+      <td data-label="Diferencia" class="r">{{ (m.total_aplicado - m.total_original)|money(m.moneda) }}</td>
+    </tr>{% else %}<tr><td colspan="12" class="muted">No hay ventas pendientes o aprobadas en este período para comparar.</td></tr>{% endfor %}</tbody>
   </table></div>
 </section>
 
@@ -253,6 +287,68 @@
 {% block scripts %}
 <script>
 (() => {
+  const estadoCompartir = document.getElementById('reporte-compartir-estado');
+  const botonesCompartir = document.querySelectorAll('[data-reporte-compartir]');
+  function ofrecerEnvioManual(enlace, mensaje) {
+    const descarga = document.createElement('a');
+    descarga.href = enlace.href;
+    descarga.download = enlace.dataset.nombreArchivo;
+    descarga.click();
+
+    estadoCompartir.textContent = `${mensaje} El archivo se descargó; adjúntalo en WhatsApp. `;
+    const whatsapp = document.createElement('a');
+    whatsapp.className = 'btn sm whatsapp';
+    whatsapp.href = `https://wa.me/?text=${encodeURIComponent(`Te comparto ${enlace.dataset.nombreArchivo}`)}`;
+    whatsapp.target = '_blank';
+    whatsapp.rel = 'noopener noreferrer';
+    whatsapp.textContent = 'Abrir WhatsApp';
+    estadoCompartir.append(whatsapp);
+  }
+
+  botonesCompartir.forEach((enlace) => enlace.addEventListener('click', async (evento) => {
+    evento.preventDefault();
+    if (enlace.dataset.compartiendo) return;
+    enlace.dataset.compartiendo = 'true';
+    enlace.setAttribute('aria-disabled', 'true');
+    let archivoPreparado = false;
+    try {
+      if (!navigator.share || !navigator.canShare || typeof File === 'undefined') {
+        ofrecerEnvioManual(enlace, 'Este navegador no permite compartir archivos directamente.');
+        return;
+      }
+
+      estadoCompartir.textContent = 'Preparando el archivo para compartir…';
+      const respuesta = await fetch(enlace.href, { credentials: 'same-origin' });
+      if (!respuesta.ok) throw new Error('No se pudo generar el archivo.');
+      const archivo = new File([await respuesta.blob()], enlace.dataset.nombreArchivo, {
+        type: enlace.dataset.tipoArchivo
+      });
+      archivoPreparado = true;
+      const datos = {
+        files: [archivo],
+        title: 'Reporte de ventas',
+        text: `Te comparto ${enlace.dataset.nombreArchivo}.`
+      };
+      if (!navigator.canShare(datos)) {
+        ofrecerEnvioManual(enlace, 'Este navegador no permite compartir archivos directamente.');
+        return;
+      }
+      await navigator.share(datos);
+      estadoCompartir.textContent = 'Elige WhatsApp en el menú para seleccionar un contacto y enviar el archivo.';
+    } catch (error) {
+      if (error.name === 'AbortError') {
+        estadoCompartir.textContent = 'Se canceló el envío.';
+      } else if (archivoPreparado) {
+        ofrecerEnvioManual(enlace, error.message || 'No se pudo compartir el archivo directamente.');
+      } else {
+        estadoCompartir.textContent = error.message || 'No se pudo generar el archivo para compartir.';
+      }
+    } finally {
+      delete enlace.dataset.compartiendo;
+      enlace.removeAttribute('aria-disabled');
+    }
+  }));
+
   const form = document.getElementById('report-filter');
   if (!form) return;
   const modeInput = document.getElementById('report-mode-value');

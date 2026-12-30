@@ -371,6 +371,49 @@ def _periodo_texto(modo, desde, hasta):
     return f"{desde} al {hasta}"
 
 
+def _reporte_precios(desde, hasta, socio=None):
+    filtro_socio = " AND p.propietario = ?" if socio else ""
+    parametros = (desde, hasta, socio) if socio else (desde, hasta)
+    detalle = query(
+        """SELECT v.id, v.numero, v.fecha, v.vendedor_id, u.nombre AS vendedor,
+                  v.cliente_id, c.nombre AS cliente, p.codigo, p.nombre AS producto,
+                  v.moneda, d.cantidad, d.modificado, d.precio_lista, d.precio_unit,
+                  ROUND(d.cantidad * d.precio_lista, 2) AS total_original,
+                  ROUND(d.cantidad * d.precio_unit, 2) AS total_aplicado
+             FROM venta_detalles d
+             JOIN ventas v ON v.id=d.venta_id
+             JOIN clientes c ON c.id=v.cliente_id
+             JOIN usuarios u ON u.id=v.vendedor_id
+             JOIN productos p ON p.id=d.producto_id
+            WHERE v.estado IN ('pendiente','aprobada')
+              AND substr(v.fecha,1,10) BETWEEN ? AND ?{filtro_socio}
+            ORDER BY v.fecha DESC, v.id DESC, d.id""".format(
+                filtro_socio=filtro_socio
+            ),
+        parametros,
+    )
+    resumen = {
+        "modificadas": {"lineas": 0, "ventas_ids": set(), "unidades": 0.0,
+                        "original": 0.0, "aplicado": 0.0},
+        "sin_modificar": {"lineas": 0, "ventas_ids": set(), "unidades": 0.0,
+                          "original": 0.0, "aplicado": 0.0},
+    }
+    for linea in detalle:
+        grupo = resumen["modificadas" if linea["modificado"] else "sin_modificar"]
+        grupo["lineas"] += 1
+        grupo["ventas_ids"].add(linea["id"])
+        grupo["unidades"] += float(linea["cantidad"])
+        grupo["original"] += float(linea["total_original"])
+        grupo["aplicado"] += float(linea["total_aplicado"])
+    for grupo in resumen.values():
+        grupo["ventas"] = len(grupo.pop("ventas_ids"))
+        grupo["unidades"] = round(grupo["unidades"], 3)
+        grupo["original"] = round(grupo["original"], 2)
+        grupo["aplicado"] = round(grupo["aplicado"], 2)
+        grupo["diferencia"] = round(grupo["aplicado"] - grupo["original"], 2)
+    return detalle, resumen
+
+
 def _seccion(titulo, columnas, filas):
     return {"titulo": titulo, "columnas": columnas, "filas": filas}
 
@@ -435,6 +478,17 @@ def _secciones_reporte(contexto, socio):
              contexto["total_pagos"]],
             ["Saldo pendiente (USD)" if general else "Saldo pendiente atribuido (USD)",
              contexto["saldo_pendiente"]],
+            ["Líneas con precio modificado", contexto["comparacion_precios"]["modificadas"]["lineas"]],
+            ["Ventas con precio modificado", contexto["comparacion_precios"]["modificadas"]["ventas"]],
+            ["Total original de productos modificados (USD)",
+             contexto["comparacion_precios"]["modificadas"]["original"]],
+            ["Total aplicado a productos modificados (USD)",
+             contexto["comparacion_precios"]["modificadas"]["aplicado"]],
+            ["Diferencia por precios modificados (USD)",
+             contexto["comparacion_precios"]["modificadas"]["diferencia"]],
+            ["Líneas sin modificación de precio", contexto["comparacion_precios"]["sin_modificar"]["lineas"]],
+            ["Total de productos sin modificación (USD)",
+             contexto["comparacion_precios"]["sin_modificar"]["aplicado"]],
         ]),
         ventas,
         pagos,
@@ -453,14 +507,17 @@ def _secciones_reporte(contexto, socio):
         _seccion("Productos vendidos", ["Código", "Producto", "Cantidad"], [[
             p["codigo"], p["nombre"], float(p["cant"]),
         ] for p in contexto["productos"]]),
-        _seccion("Precios ajustados", [
+        _seccion("Precios por producto", [
             "Factura", "Fecha", "Cliente", "Vendedor", "Código", "Producto",
-            "Precio base", "Precio aplicado", "Moneda",
+            "Cantidad", "Precio al mayor original", "Precio aplicado", "Total original",
+            "Total aplicado", "Diferencia", "Estado del precio", "Moneda",
         ], [[
             m["numero"] or f"Venta #{m['id']}", m["fecha"], m["cliente"], m["vendedor"],
-            m["codigo"], m["producto"], float(m["precio_lista"]), float(m["precio_unit"]),
-            m["moneda"],
-        ] for m in contexto["modificadas"]]),
+            m["codigo"], m["producto"], float(m["cantidad"]), float(m["precio_lista"]),
+            float(m["precio_unit"]), float(m["total_original"]), float(m["total_aplicado"]),
+            float(m["total_aplicado"] - m["total_original"]),
+            "Modificado" if m["modificado"] else "Sin modificar", m["moneda"],
+        ] for m in contexto["precios_detalle"]]),
         deudas,
         _seccion("Actividad por período", [
             "Período",
@@ -643,20 +700,7 @@ def _reporte_general(desde, hasta, desde_anio, hasta_anio):
             GROUP BY p.id ORDER BY cant DESC, p.nombre""",
         (desde, hasta),
     )
-    modificadas = query(
-        """SELECT v.id, v.numero, v.fecha, v.vendedor_id, u.nombre AS vendedor,
-                  v.cliente_id, c.nombre AS cliente, p.codigo, p.nombre AS producto,
-                  v.moneda, d.precio_lista, d.precio_unit
-             FROM venta_detalles d
-             JOIN ventas v ON v.id=d.venta_id
-             JOIN clientes c ON c.id=v.cliente_id
-             JOIN usuarios u ON u.id=v.vendedor_id
-             JOIN productos p ON p.id=d.producto_id
-            WHERE d.modificado=1 AND v.estado IN ('pendiente','aprobada')
-              AND substr(v.fecha,1,10) BETWEEN ? AND ?
-            ORDER BY v.fecha DESC, v.id DESC, d.id""",
-        (desde, hasta),
-    )
+    precios_detalle, comparacion_precios = _reporte_precios(desde, hasta)
     ventas = query(
         """SELECT v.id, v.numero, v.fecha, v.estado, v.tipo_pago, v.total_usd,
                   v.total_usd AS total_socio, v.cliente_id, c.nombre AS cliente,
@@ -695,7 +739,8 @@ def _reporte_general(desde, hasta, desde_anio, hasta_anio):
         "por_vendedor": por_vendedor,
         "por_cliente": por_cliente,
         "productos": productos,
-        "modificadas": modificadas,
+        "precios_detalle": precios_detalle,
+        "comparacion_precios": comparacion_precios,
         "ventas": ventas,
         "deudas": deudas,
         "serie": serie,
@@ -792,16 +837,7 @@ def reportes():
             WHERE v.estado='aprobada' AND substr(v.fecha,1,10) BETWEEN ? AND ?
               AND p.propietario=?
             GROUP BY p.id ORDER BY cant DESC, p.nombre""", (desde, hasta, socio))
-    modificadas = query(
-        """SELECT v.id, v.numero, v.fecha, v.vendedor_id, u.nombre AS vendedor,
-                  v.cliente_id, c.nombre AS cliente, p.codigo, p.nombre AS producto,
-                  v.moneda, d.precio_lista, d.precio_unit
-             FROM venta_detalles d JOIN ventas v ON v.id=d.venta_id
-             JOIN clientes c ON c.id=v.cliente_id JOIN usuarios u ON u.id=v.vendedor_id
-             JOIN productos p ON p.id=d.producto_id
-            WHERE d.modificado=1 AND v.estado IN ('pendiente','aprobada')
-              AND substr(v.fecha,1,10) BETWEEN ? AND ? AND p.propietario=?
-            ORDER BY v.fecha DESC, v.id DESC, d.id""", (desde, hasta, socio))
+    precios_detalle, comparacion_precios = _reporte_precios(desde, hasta, socio)
     ventas = query(
         _participacion_productos_socio_cte()
         + """SELECT v.id, v.numero, v.fecha, v.estado, v.tipo_pago, v.total_usd,
@@ -838,7 +874,8 @@ def reportes():
         resumen_anual=resumen_anual,
         saldo_pendiente=float(saldo_pendiente["total"]),
         pagos=pagos, ventas=ventas, deudas=deudas, por_vendedor=por_vendedor,
-        por_cliente=por_cliente, productos=productos, modificadas=modificadas,
+        por_cliente=por_cliente, productos=productos, precios_detalle=precios_detalle,
+        comparacion_precios=comparacion_precios,
         serie=serie, granularidad=granularidad,
     )
     return _responder_reporte(contexto, socio, modo, desde, hasta)
